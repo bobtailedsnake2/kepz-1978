@@ -139,6 +139,7 @@ for (const part of corrB.build()) { bake(part.geo); corrGroup.add(new THREE.Mesh
 for (const part of tubeB.build()) corrGroup.add(new THREE.Mesh(part.geo, part.mat));
 const CORR_MATS = [...Object.values(CM), ...Object.values(CMT).flat()];
 CORR_MATS.forEach(m => { m.userData.base = m.color.clone(); });
+[M.ctubeOn, M.ctubeDim].forEach(m => { m.userData.base = m.color.clone(); });
 // corridor collision: air walls left & right, south wall, props
 const CORR_COL = [[-3.9, CZ0 - 0.2, -3.55, CZ1 + 0.3], [3.55, CZ0 - 0.2, 3.9, CZ1 + 0.3], [-4, CZ1, 4, CZ1 + 0.4]];
 for (const [cx, cz, w, d] of [[0, CZ1 - 0.24, 2.25, 0.4], [PUNCH.x, CZ0 + 0.13, 0.4, 0.28], [3.1, CZ1 - 0.32, 0.42, 0.42], [-2.0, CZ1 - 0.35, 0.34, 0.34]]) CORR_COL.push([cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2]);

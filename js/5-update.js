@@ -12,7 +12,6 @@ function chunkChanged() {
   corrGroup.visible = h;
   for (const o of BOTTOM) o.visible = !h;
   home.updateMatrixWorld(true);
-  if (!h && !G.leftHome && G.started) { G.leftHome = true; setTimeout(() => toast('這間的桌上，沒有 0347 的工號牌。', 4), 600); }
 }
 chunkChanged();
 function collide(p) {
@@ -141,7 +140,13 @@ function update(dt) {
   if (G.corrFlickT <= 0) { G.corrFlickT = 8 + Math.random() * 16; G.corrStutter = 0.3 + Math.random() * 0.5; }
   let cl = 1;
   if (G.corrStutter > 0) { G.corrStutter -= dt; cl = Math.random() < 0.5 ? 0.35 : 1; }
-  if (cl !== G.corrLevel) { G.corrLevel = cl; for (const m of CORR_MATS) m.color.copy(m.userData.base).multiplyScalar(cl); }
+  // the corridor is on the same circuit: it goes dark (and flickers) with the canteen
+  cl *= 0.005 + 0.995 * target;   // linear values: 0.005 still reads as near-black after sRGB output
+  if (Math.abs(cl - G.corrLevel) > 0.004) {
+    G.corrLevel = cl;
+    for (const m of CORR_MATS) m.color.copy(m.userData.base).multiplyScalar(m === CMT.punch ? Math.max(cl, 0.05) : cl);   // the punch-clock dial keeps a faint glow
+    for (const m of [M.ctubeOn, M.ctubeDim]) m.color.copy(m.userData.base).multiplyScalar(0.015 + 0.985 * cl);
+  }
 
   // fans & clocks
   const fanSp = G.level > 0.5 ? 3.2 : 0;
