@@ -13,12 +13,37 @@ function toast(t, d = 3.5) { ui.toast.textContent = t; ui.toast.style.opacity = 
 
 /* broadcast (PA) */
 const paQueue = []; let paCur = null, paT = 0;
+let paBad = false, paBadT = 0;
 function broadcast(ids, glitch = false) {
-  sfx.chime();
+  const bad = ids[0] >= 4;          // from the 3rd lights-on onward the loudspeaker is falling apart
+  if (bad && S.ctx) { paBad = true; paBadT = 0; noiseHit({ type: 'lowpass', f: 300, peak: 0.6, dec: 0.15, dest: S.paIn }); setGain(S.paBuzz, 0.05, 0.05); setGain(S.paNoise, 0.05, 0.05); }
+  sfx.chime(bad);
   paQueue.push({ wait: 1.9 });
-  ids.forEach(i => paQueue.push({ id: i, text: VOICE[i].sub, glitch }));
+  ids.forEach(i => paQueue.push({ id: i, text: VOICE[i].sub, glitch, bad }));
+}
+function updateBadPA(dt) {
+  if (!paBad || !S.ctx) return;
+  const t = S.ctx.currentTime;
+  paBadT += dt;
+  // crackle: the noise level jumps around every few frames
+  if (Math.random() < dt * 18) S.paNoise.gain.setValueAtTime(0.015 + Math.pow(Math.random(), 3) * 0.32, t);
+  // pops and scratches straight through the overdriven horn
+  if (Math.random() < dt * 4) noiseHit({ type: 'highpass', f: 900 + Math.random() * 2500, peak: 0.2 + Math.random() * 0.5, dec: 0.008 + Math.random() * 0.03, dest: S.paIn });
+  // mains buzz surging
+  if (Math.random() < dt * 2) S.paBuzz.gain.setTargetAtTime(0.025 + Math.random() * 0.09, t, 0.05);
+  // short dropouts: the cable cuts out
+  if (Math.random() < dt * 0.9) { S.paOut.gain.setValueAtTime(0.02, t); S.paOut.gain.setValueAtTime(0.3, t + 0.06 + Math.random() * 0.22); }
+  // feedback squeal on the glitching lines
+  if (paCur && paCur.glitch && Math.random() < dt * 0.35) { S.paSqueal.gain.setTargetAtTime(0.05 + Math.random() * 0.05, t, 0.15); S.paSqueal.gain.setTargetAtTime(0, t + 0.5 + Math.random() * 0.9, 0.12); }
+  // switch the speaker off once the announcement is over
+  if (!paCur && !paQueue.length && paBadT > 1) {
+    paBad = false;
+    setGain(S.paNoise, 0, 0.04); setGain(S.paBuzz, 0, 0.04); setGain(S.paSqueal, 0, 0.04);
+    noiseHit({ type: 'lowpass', f: 260, peak: 0.5, dec: 0.12, dest: S.paIn });
+  }
 }
 function updatePA(dt) {
+  updateBadPA(dt);
   if (paCur) {
     paT -= dt;
     if (paCur.glitch && paCur.text && Math.random() < dt * 6) {
@@ -39,7 +64,7 @@ function updatePA(dt) {
         paT = dur ? Math.max(1.2, dur - 0.45) : 1.8 + [...cur.text].length * 0.16;
       }
       ui.sub.textContent = '【廣播】' + paCur.text; ui.sub.style.opacity = 1;
-      setGain(S.stat, paCur.glitch ? 0.04 : (TTS.mode === 'device' ? 0.022 : 0.008), 0.05);
+      setGain(S.stat, paCur.bad ? 0 : (paCur.glitch ? 0.04 : (TTS.mode === 'device' ? 0.022 : 0.008)), 0.05);
     } else paT = paCur.wait;
   }
 }

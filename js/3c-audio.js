@@ -49,6 +49,24 @@ function audioInit() {
   S.stat = ctx.createGain(); S.stat.gain.value = 0; S.stat.connect(S.master);
   const sb = ctx.createBiquadFilter(); sb.type = 'bandpass'; sb.frequency.value = 1900; sb.Q.value = 0.8;
   loop(S.white).connect(sb).connect(S.stat);
+  // broken factory loudspeaker bus: overdriven, crunchy, horn-limited
+  S.paIn = ctx.createGain(); S.paIn.gain.value = 1;
+  const shaper = ctx.createWaveShaper();
+  { const n = 1024, cur = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; cur[i] = Math.round(Math.tanh(x * 9) / Math.tanh(9) * 20) / 20; } shaper.curve = cur; }
+  const paHp = ctx.createBiquadFilter(); paHp.type = 'highpass'; paHp.frequency.value = 450;
+  const paPk = ctx.createBiquadFilter(); paPk.type = 'peaking'; paPk.frequency.value = 1700; paPk.Q.value = 1.3; paPk.gain.value = 9;
+  const paLp = ctx.createBiquadFilter(); paLp.type = 'lowpass'; paLp.frequency.value = 3200;
+  S.paOut = ctx.createGain(); S.paOut.gain.value = 0.3;
+  S.paIn.connect(shaper).connect(paHp).connect(paPk).connect(paLp).connect(S.paOut).connect(S.master);
+  S.paNoise = ctx.createGain(); S.paNoise.gain.value = 0;
+  const pnb = ctx.createBiquadFilter(); pnb.type = 'bandpass'; pnb.frequency.value = 1500; pnb.Q.value = 0.5;
+  loop(S.white).connect(pnb).connect(S.paNoise).connect(S.paIn);
+  S.paBuzz = ctx.createGain(); S.paBuzz.gain.value = 0;
+  const bz = ctx.createOscillator(); bz.type = 'square'; bz.frequency.value = 120; const bzl = ctx.createBiquadFilter(); bzl.type = 'lowpass'; bzl.frequency.value = 1100;
+  bz.connect(bzl).connect(S.paBuzz).connect(S.paIn); bz.start();
+  S.paSqueal = ctx.createGain(); S.paSqueal.gain.value = 0;
+  const sq = ctx.createOscillator(); sq.frequency.value = 2750; const vib = ctx.createOscillator(); vib.frequency.value = 5.5; const vg = ctx.createGain(); vg.gain.value = 30;
+  vib.connect(vg).connect(sq.frequency); vib.start(); sq.connect(S.paSqueal).connect(S.paIn); sq.start();
   // announcer voice clips
   S.voiceG = ctx.createGain(); S.voiceG.gain.value = 1.0; S.voiceG.connect(S.master);
   S.voice = [];
@@ -186,9 +204,10 @@ const sfx = {
   clink(pan = 0, vol = 1) { [1870, 2630, 3910, 5230].forEach((f, i) => tone({ f: f * (0.97 + Math.random() * 0.06), peak: 0.045 * vol / (i * 0.4 + 1), dec: 0.5 + Math.random() * 0.4, pan })); },
   click() { noiseHit({ type: 'highpass', f: 3000, peak: 0.5, dec: 0.018 }); tone({ f: 1300, type: 'square', peak: 0.04, dec: 0.025 }); noiseHit({ type: 'lowpass', f: 400, peak: 0.2, dec: 0.05, when: 0.01 }); },
   clunk() { noiseHit({ type: 'lowpass', f: 260, peak: 0.7, dec: 0.35 }); tone({ f: 60, peak: 0.35, dec: 0.5, f2: 35 }); },
-  chime() {
-    tone({ f: 659.25, peak: 0.12, dec: 1.6 }); tone({ f: 1318.5, peak: 0.02, dec: 1.0 });
-    tone({ f: 523.25, peak: 0.12, dec: 2.0, when: 0.6 }); tone({ f: 1046.5, peak: 0.02, dec: 1.2, when: 0.6 });
+  chime(bad) {
+    const dest = bad && S.paIn ? S.paIn : null, k = bad ? 1.6 : 1, d = bad ? 0.985 : 1;   // broken speaker: louder into the clipper, slightly flat
+    tone({ f: 659.25 * d, peak: 0.12 * k, dec: 1.6, dest }); tone({ f: 1318.5, peak: 0.02 * k, dec: 1.0, dest });
+    tone({ f: 523.25 * d, peak: 0.12 * k, dec: 2.0, when: 0.6, dest }); tone({ f: 1046.5, peak: 0.02 * k, dec: 1.2, when: 0.6, dest });
   },
   scrape(when = 0, pan = 0) { noiseHit({ f: 300, f2: 900, q: 4, peak: 0.12, a: 0.06, dec: 0.5, when, pan }); },
   chop() { noiseHit({ type: 'highpass', f: 2500, peak: 0.1, dec: 0.02 }); tone({ f: 2300 + Math.random() * 400, peak: 0.015, dec: 0.05 }); },
