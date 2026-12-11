@@ -472,10 +472,10 @@ function runEvent(n) {
     for (let i = 0; i < 7; i++) sfx.scrape(i * 0.07 + Math.random() * 0.05, Math.random() * 2 - 1);
   } else if (n === 3) {
     ghostTray.visible = true; G.secDir = -1;
-    rebuildChairs('up'); G.chairsUp = true; tableItemsGroup.visible = false; sfx.clatter();
     broadcast([4, 5, 6], true);
   } else if (n === 4) {
     cardsGroup.visible = true; foodGroup.visible = false;
+    rebuildChairs('up'); G.chairsUp = true; tableItemsGroup.visible = false; sfx.clatter();   // every chair upside down on the tables
     M.posters.forEach(m => { m.map = TEX.posterAllSame; m.needsUpdate = true; });
     M.vposters.forEach(m => { m.map = TEX.vposterAllSame; m.needsUpdate = true; });
     M.menu.map = TEX.menuBlank; M.menu.needsUpdate = true;
