@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>加工區 1978・第一關 食堂</title>
+<meta name="claude:search" content="A first-person 3D backrooms-style horror game, playable on desktop or phone with touch controls, set in a 1970s Taiwanese export-processing-zone factory canteen. You pick up a steel compartment tray, choose dishes from the buffet, sit at your numbered seat and eat, getting up to find the light switch whenever the fluorescent lights go out. Low-poly early-2000s look with cold lighting, white cement walls, orange chairs and endlessly repeating rooms.">
+<style>
+  :root { --paper:#ece4cc; --ink:#e9efe9; --red:#c22a1f; --dim:rgba(8,14,16,.72); }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#000; color:var(--ink);
+    font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Heiti TC",sans-serif; }
+  #c { position:fixed; inset:0; width:100%; height:100%; image-rendering:pixelated; image-rendering:crisp-edges; display:block; }
+  /* vignette + scanline */
+  #fx { position:fixed; inset:0; pointer-events:none;
+    background:
+      radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,.55) 100%),
+      repeating-linear-gradient(0deg, rgba(0,0,0,.10) 0 1px, rgba(0,0,0,0) 1px 3px); }
+  #hud { display:none; pointer-events:none; }
+  .controls.mob, .mobnote { display:none; }
+  body.mobile .controls.mob, body.mobile .mobnote { display:grid; }
+  body.mobile .mobnote { display:block; }
+  body.mobile .controls.desk { display:none; }
+  /* ---- touch UI ---- */
+  body.mobile.playing { touch-action:none; }
+  body.mobile { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; overscroll-behavior:none; }
+  #touch { position:fixed; inset:0; display:none; touch-action:none; z-index:5; }
+  body.mobile.playing #touch { display:block; }
+  #joyBase { position:absolute; width:124px; height:124px; margin:-62px 0 0 -62px; border-radius:50%;
+    border:1.5px solid rgba(233,239,233,.4); background:rgba(8,14,16,.3); pointer-events:none; opacity:.5;
+    left:calc(env(safe-area-inset-left) + 104px); top:calc(100% - env(safe-area-inset-bottom) - 96px); }
+  #joyBase.active { opacity:1; }
+  #joyKnob { position:absolute; left:50%; top:50%; width:52px; height:52px; margin:-26px; border-radius:50%; background:rgba(233,239,233,.78); }
+  .tbtn { position:absolute; width:78px; height:78px; padding:0; border-radius:50%; background:rgba(8,14,16,.55);
+    border:1.5px solid rgba(233,239,233,.5); color:#e9efe9; font-size:17px; letter-spacing:.12em; touch-action:none; }
+  #btnAct { right:calc(env(safe-area-inset-right) + 26px); bottom:calc(env(safe-area-inset-bottom) + 30px); }
+  #btnAct.ready { border-color:#ffd9a8; color:#ffd9a8; box-shadow:0 0 0 5px rgba(255,217,168,.14); }
+  #btnAct.down { background:rgba(255,217,168,.3); }
+  #btnEat { right:calc(env(safe-area-inset-right) + 122px); bottom:calc(env(safe-area-inset-bottom) + 64px); display:none;
+    background:rgba(194,42,31,.5); border-color:#e0574b; font-size:20px; }
+  #btnEat.show { display:block; }
+  #btnEat.down { background:#c22a1f; transform:scale(.94); }
+  #tTop { position:absolute; top:calc(env(safe-area-inset-top) + 10px); right:calc(env(safe-area-inset-right) + 12px); display:flex; gap:8px; }
+  .tsm { padding:8px 13px; font-size:13px; background:rgba(8,14,16,.6); min-height:36px; touch-action:none; }
+  #rotate { display:none; position:fixed; left:50%; top:calc(env(safe-area-inset-top) + 64px); transform:translateX(-50%);
+    background:rgba(8,14,16,.72); padding:6px 12px; font-size:12px; letter-spacing:.1em; pointer-events:none; white-space:nowrap; }
+  @media (orientation:portrait) { body.mobile.playing #rotate { display:block; } }
+  body.mobile #objbox { top:calc(env(safe-area-inset-top) + 10px); left:calc(env(safe-area-inset-left) + 12px); min-width:0; max-width:46vw; font-size:13px; padding:7px 11px 8px; }
+  body.mobile #sub { bottom:calc(env(safe-area-inset-bottom) + 120px); font-size:15px; max-width:60vw; }
+  body.mobile #eat { bottom:calc(env(safe-area-inset-bottom) + 14px); width:min(260px,34vw); }
+  body.mobile #toast { font-size:14px; top:24%; }
+  body.mobile #prompt { font-size:14px; }
+  body.mobile #prompt .key { font-size:11px; }
+
+  #objbox { position:fixed; top:18px; left:18px; min-width:230px; max-width:340px; background:var(--dim);
+    border-left:3px solid var(--red); padding:10px 14px 11px; font-size:15px; line-height:1.45; letter-spacing:.04em; }
+  #objbox .meta { font-family:"Courier New",monospace; font-size:11px; letter-spacing:.12em; opacity:.6; margin-bottom:4px; display:flex; justify-content:space-between; gap:14px; }
+  #obj b { color:#ffd9a8; font-weight:600; }
+  #obj small { display:block; font-size:12px; opacity:.62; margin-top:2px; }
+  #obj.flash { animation:flash .9s ease-out; }
+  @keyframes flash { 0%{ color:#fff; text-shadow:0 0 10px #fff8; } 100%{ text-shadow:none; } }
+  #cross { position:fixed; left:50%; top:50%; width:4px; height:4px; margin:-2px 0 0 -2px; background:#e9efe9; opacity:.7; border-radius:50%; }
+  #prompt { position:fixed; left:50%; top:calc(50% + 26px); transform:translateX(-50%); font-size:15px; letter-spacing:.06em;
+    background:var(--dim); padding:5px 12px 5px 6px; opacity:0; transition:opacity .12s; white-space:nowrap; }
+  .key { display:inline-block; min-width:22px; padding:1px 6px; margin-right:9px; border:1px solid #e9efe9aa; font-family:"Courier New",monospace; font-weight:700; text-align:center; font-size:13px; }
+  #sub { position:fixed; left:50%; bottom:92px; transform:translateX(-50%); max-width:80vw; text-align:center; font-size:19px; letter-spacing:.08em;
+    color:#f3eccb; text-shadow:0 1px 0 #000, 0 0 8px #000; opacity:0; transition:opacity .3s; }
+  #toast { position:fixed; left:50%; top:30%; transform:translateX(-50%); font-size:16px; letter-spacing:.08em; color:#dfe8e4;
+    text-shadow:0 0 6px #000, 0 1px 0 #000; opacity:0; transition:opacity .6s; text-align:center; max-width:80vw; }
+  #eat { position:fixed; left:50%; bottom:34px; transform:translateX(-50%); width:min(420px,70vw); display:none; }
+  #eatBar { height:6px; background:rgba(255,255,255,.12); }
+  #eatFill { height:100%; width:0; background:#e9d9a6; }
+  #eatLabel { font-size:12px; letter-spacing:.1em; margin-top:6px; text-align:center; opacity:.8; }
+  /* overlays */
+  .overlay { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; }
+  #start { z-index:10; background:linear-gradient(180deg, rgba(4,10,12,.55), rgba(2,5,6,.86)); }
+  .card { width:min(620px,90vw); padding:34px 38px 30px; background:rgba(6,12,13,.78); border:1px solid rgba(233,239,233,.14); }
+  .eyebrow { font-family:"Courier New",monospace; font-size:11px; letter-spacing:.28em; opacity:.6; }
+  h1 { font-family:"Noto Serif TC","Songti TC","PMingLiU",serif; font-size:40px; letter-spacing:.14em; margin:10px 0 2px; font-weight:700; }
+  h2 { font-size:15px; letter-spacing:.3em; font-weight:400; color:#ffd9a8; margin-bottom:18px; }
+  .lede { font-size:14.5px; line-height:1.85; opacity:.86; margin-bottom:16px; }
+  .lede.dim { opacity:.6; font-size:13px; }
+  .controls { display:grid; grid-template-columns:auto 1fr auto 1fr; gap:6px 12px; font-size:13px; opacity:.8; margin:14px 0 20px; align-items:center; }
+  .controls .key { margin:0; justify-self:start; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .row .lbl { font-size:12px; opacity:.6; letter-spacing:.1em; margin-right:2px; }
+  button { font:inherit; color:inherit; background:transparent; border:1px solid rgba(233,239,233,.35); padding:6px 12px; cursor:pointer; letter-spacing:.1em; font-size:13px; }
+  button.on { background:rgba(233,239,233,.14); border-color:#e9efe9; }
+  button.go { margin-left:auto; background:var(--red); border-color:var(--red); color:#fff; font-size:15px; padding:9px 22px; letter-spacing:.24em; }
+  button:hover { border-color:#fff; }
+  button:disabled { opacity:.3; cursor:default; }
+  #pause { z-index:10; display:none; background:rgba(0,0,0,.6); cursor:pointer; flex-direction:column; gap:10px; letter-spacing:.2em; }
+  #pause .big { font-size:22px; }
+  #pause .small { font-size:13px; opacity:.6; }
+  #end { z-index:10; display:none; background:#000; flex-direction:column; text-align:center; gap:12px; }
+  #end h1 { font-size:34px; }
+  #end p { opacity:.7; font-size:14px; letter-spacing:.12em; line-height:1.9; }
+  #fade { position:fixed; inset:0; background:#000; opacity:0; transition:opacity 3s; pointer-events:none; }
+  #hudclock { color:#ffd9a8; }
+  @media (max-height:560px) {
+    #start { align-items:flex-start; overflow-y:auto; padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 10px) calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 10px); }
+    .card { margin:auto; padding:18px 24px 18px; width:min(680px,100%); }
+    h1 { font-size:28px; margin:4px 0 0; } h2 { margin-bottom:10px; font-size:13px; }
+    .lede { font-size:13px; line-height:1.7; margin-bottom:8px; }
+    .controls { margin:8px 0 12px; font-size:12px; }
+    .eyebrow, .lede.dim:not(.mobnote) { display:none; }
+    #start { touch-action:pan-y; -webkit-overflow-scrolling:touch; }
+    .card { padding-top:14px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="fx"></div>
+<div id="hud">
+  <div id="objbox"><div class="meta"><span>工號 0347　夜班</span><span id="hudclock">19:00</span></div><div id="obj"></div></div>
+  <div id="cross"></div>
+  <div id="prompt"></div>
+  <div id="toast"></div>
+  <div id="sub"></div>
+  <div id="eat"><div id="eatBar"><div id="eatFill"></div></div><div id="eatLabel"></div></div>
+</div>
+<div id="touch">
+  <div id="joyBase"><div id="joyKnob"></div></div>
+  <button id="btnEat" class="tbtn">吃</button>
+  <button id="btnAct" class="tbtn">互動</button>
+  <div id="tTop"><button id="btnMute" class="tsm">聲音</button><button id="btnPause" class="tsm">暫停</button></div>
+</div>
+<div id="rotate">橫向握持，視野比較完整</div>
+<div id="fade"></div>
+<div id="start" class="overlay">
+  <div class="card">
+    <div class="eyebrow">KAOHSIUNG EXPORT PROCESSING ZONE · 1978</div>
+    <h1>加工區・放飯</h1>
+    <h2>第一關　食堂　19:00</h2>
+    <p class="lede">1966 年，全世界第一座加工出口區在高雄前鎮成立。不到十年，園區裡每五個員工就有四個是女性——多半剛從南部農村出來，穿著藍色制服，在電子、成衣廠的產線上輪班。</p>
+    <p class="lede">晚班七點半開工。現在是七點，放飯時間。<br>食堂裡，只剩你一個人。</p>
+    <p class="lede dim">拿餐盤、夾菜、回座位吃飯。燈熄了，就自己去把它打開。</p>
+    <div class="row" style="margin-top:6px">
+      <span class="lbl">版本</span>
+      <button data-mode="desktop">電腦版</button>
+      <button data-mode="mobile">手機版</button>
+    </div>
+    <div class="controls mob">
+      <span class="key">左半邊</span><span>拖曳走路（推到底快走）</span><span class="key">右半邊</span><span>拖曳轉頭</span>
+      <span class="key">互動</span><span>互動／起身</span><span class="key">吃</span><span>按住吃飯</span>
+    </div>
+    <p class="lede dim mobnote">建議橫向持握。請關閉靜音模式、調高音量——廣播和時鐘聲是遊戲的一部分。</p>
+    <div class="controls desk">
+      <span class="key">WASD</span><span>移動</span><span class="key">滑鼠</span><span>視角</span>
+      <span class="key">E</span><span>互動／起身</span><span class="key">左鍵</span><span>按住吃飯</span>
+      <span class="key">Shift</span><span>快走</span><span class="key">M</span><span>靜音　·　Esc 暫停</span>
+    </div>
+    <div class="row">
+      <span class="lbl">畫質</span>
+      <button data-res="220">粗糙</button>
+      <button data-res="300" class="on">標準</button>
+      <button data-res="480">清晰</button>
+      <button id="startBtn" class="go">上　工</button>
+    </div>
+  </div>
+</div>
+<div id="pause" class="overlay"><div class="big">暫　停</div><div class="small">點一下畫面繼續</div></div>
+<div id="end" class="overlay">
+  <div class="eyebrow">LEVEL 01 · CANTEEN</div>
+  <h1>第一關　完成</h1>
+  <p>放飯時間結束了。<br><span id="stats"></span></p>
+  <p style="opacity:.45">下一關：產線（製作中）</p>
+  <div><button id="againBtn">再吃一次</button></div>
+</div>
+<script></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+window.THREE = THREE; window.mergeGeometries = mergeGeometries;
+const PARTS = ["0-voice", "1-textures", "2-world", "3-scene-audio", "4-game", "5-update"];
+const bust = Date.now();
+for (const p of PARTS) {
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = `js/${p}.js?v=${bust}`; s.onload = ok; s.onerror = bad; document.body.appendChild(s); });
+}
+</script>
+</body>
+</html>
