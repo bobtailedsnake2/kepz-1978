@@ -1,152 +1,5 @@
 'use strict';
 /* =========================================================
-   SCENE ASSEMBLY (3x3 tiled chunks)
-   ========================================================= */
-const scene = new THREE.Scene();
-const FOG_ON = new THREE.Color(0x0b1417), FOG_OFF = new THREE.Color(0x010203);
-scene.background = FOG_ON.clone();
-scene.fog = new THREE.Fog(FOG_ON.clone(), 3.5, 26);
-
-const OFFSETS = [];
-for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) OFFSETS.push([i * CH, j * CH]);
-
-function instantiate(parts, group) {
-  const meshes = [];
-  for (const [ox, oz] of OFFSETS) for (const p of parts) {
-    const m = new THREE.Mesh(p.geo, p.mat);
-    m.position.set(ox, 0, oz); m.matrixAutoUpdate = false; m.updateMatrix();
-    group.add(m); meshes.push(m);
-  }
-  return meshes;
-}
-const world = new THREE.Group(); scene.add(world);
-instantiate(staticB.build(), world);
-const foodGroup = new THREE.Group(); world.add(foodGroup);
-instantiate(foodB.build(), foodGroup);
-const cardsGroup = new THREE.Group(); cardsGroup.visible = false; world.add(cardsGroup);
-instantiate(cardsB.build(), cardsGroup);
-const chairGroup = new THREE.Group(); world.add(chairGroup);
-let chairMeshes = instantiate(buildChairs(false), chairGroup);
-function rebuildChairs(faceSeat) {
-  const parts = buildChairs(faceSeat);
-  chairMeshes.forEach(m => { chairGroup.remove(m); });
-  chairMeshes = instantiate(parts, chairGroup);
-}
-
-// fans & clocks (animated)
-const fanBlades = [];
-const secondHands = [];
-function makeFan() {
-  const g = new THREE.Group();
-  const rod = new THREE.Mesh(cyl(0.015, 0.015, 0.32, 5), M.cream); rod.position.y = -0.16; g.add(rod);
-  const motor = new THREE.Mesh(cyl(0.11, 0.09, 0.12, 10), M.cream); motor.position.y = -0.36; g.add(motor);
-  const blades = new THREE.Group(); blades.position.y = -0.42; g.add(blades);
-  for (let i = 0; i < 3; i++) {
-    const bl = new THREE.Mesh(box(0.62, 0.012, 0.12), M.cream);
-    const a = i / 3 * Math.PI * 2;
-    bl.position.set(Math.cos(a) * 0.4, 0, Math.sin(a) * 0.4); bl.rotation.y = -a; bl.rotation.x = 0.12;
-    blades.add(bl);
-  }
-  return { g, blades };
-}
-function makeClock() {
-  const g = new THREE.Group();
-  const rim = new THREE.Mesh(cyl(0.22, 0.22, 0.05, 16), M.metalDark); rim.rotation.x = Math.PI / 2; g.add(rim);
-  const face = new THREE.Mesh(plane(0.4, 0.4), M.clock); face.position.z = 0.027; g.add(face);
-  const mk = (len, w, z) => {
-    const piv = new THREE.Group(); piv.position.z = z;
-    const h = new THREE.Mesh(box(w, len, 0.004), M.black); h.position.y = len / 2 - 0.02; piv.add(h);
-    g.add(piv); return piv;
-  };
-  const hr = mk(0.11, 0.018, 0.03); hr.rotation.z = -(7 / 12) * Math.PI * 2;
-  const mn = mk(0.16, 0.012, 0.032); mn.rotation.z = 0;
-  const sc = mk(0.17, 0.005, 0.034); sc.children[0].material = M.red;
-  return { g, sc };
-}
-for (const [ox, oz] of OFFSETS) {
-  for (const [x, z] of FANS) {
-    const f = makeFan(); f.g.position.set(ox + x, H - 0.4 + 0.02, oz + z);
-    f.blades.rotation.y = R() * 6; world.add(f.g); fanBlades.push(f.blades);
-  }
-  for (const side of ['W', 'E']) {
-    const [x, z, ry] = onWall(side, 0, 2.95);
-    const c = makeClock(); c.g.position.set(ox + x + (side === 'W' ? 0.02 : -0.02), 2.95, oz + z); c.g.rotation.y = ry;
-    world.add(c.g); secondHands.push(c.sc);
-  }
-}
-
-/* ---------- lights ---------- */
-const amb = new THREE.AmbientLight(0x9cc3cc, 1.0); scene.add(amb);
-const POOL = [];
-for (let i = 0; i < 9; i++) { const l = new THREE.PointLight(0xdcf5ff, 0, 11, 1.1); scene.add(l); POOL.push(l); }
-const AMB_ON = 1.1, AMB_OFF = 0.09, PL_ON = 6.0;
-const pilot = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff2a1a }));
-scene.add(pilot); pilot.visible = false;
-const pilotLight = new THREE.PointLight(0xff3020, 0, 6, 1.2); scene.add(pilotLight);
-
-/* ---------- interactables (center chunk only) ---------- */
-const hits = [];
-function hitBox(type, x, y, z, w, h, d, data = {}) {
-  const m = new THREE.Mesh(box(w, h, d), M.hit); m.position.set(x, y, z); m.userData = { type, ...data };
-  scene.add(m); hits.push(m); return m;
-}
-hitBox('trays', -3.78, 1.0, 0, 0.55, 0.35, 0.45);
-PANS.forEach(p => hitBox('food', p.x, 0.97, p.z, 1.0, 0.16, 0.6, { food: p.food }));
-hitBox('rice', 3.82, 1.15, 0, 0.62, 0.5, 0.62);
-hitBox('seat', SEAT.x, 0.6, SEAT.z + 0.2, 0.7, 0.9, 0.9);
-PANELS.forEach((p, i) => hitBox('switch', p.x + Math.sin(p.ry) * 0.05, 1.4, p.z + Math.cos(p.ry) * 0.05, 0.45, 0.6, 0.45, { idx: i }));
-hitBox('slop', SLOP.x, 0.4, SLOP.z, 0.75, 0.8, 0.75);
-
-/* ---------- tray model ---------- */
-const SLOTS = [
-  { x: -0.075, z: 0.075, w: 0.27, d: 0.13 },   // rice
-  { x: -0.145, z: -0.075, w: 0.12, d: 0.12 },
-  { x: 0, z: -0.075, w: 0.12, d: 0.12 },
-  { x: 0.145, z: -0.075, w: 0.12, d: 0.12 },
-  { x: 0.145, z: 0.075, w: 0.12, d: 0.13 },
-];
-function makeTray() {
-  const g = new THREE.Group();
-  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
-  add(box(0.46, 0.008, 0.32), M.steel, 0, 0.004, 0);
-  const rh = 0.026, ry = rh / 2;
-  add(box(0.46, rh, 0.008), M.steel, 0, ry, -0.16); add(box(0.46, rh, 0.008), M.steel, 0, ry, 0.16);
-  add(box(0.008, rh, 0.32), M.steel, -0.23, ry, 0); add(box(0.008, rh, 0.32), M.steel, 0.23, ry, 0);
-  add(box(0.46, rh * 0.8, 0.006), M.steel, 0, ry * 0.8, 0);
-  add(box(0.006, rh * 0.8, 0.16), M.steel, -0.072, ry * 0.8, -0.08);
-  add(box(0.006, rh * 0.8, 0.16), M.steel, 0.072, ry * 0.8, -0.08);
-  add(box(0.006, rh * 0.8, 0.16), M.steel, 0.075, ry * 0.8, 0.08);
-  return g;
-}
-function addHeap(tray, slot, mat, amount = 1) {
-  const s = SLOTS[slot];
-  const m = new THREE.Mesh(heapGeo, mat);
-  m.position.set(s.x, 0.008, s.z);
-  m.scale.set(s.w * 0.44 * (0.6 + 0.4 * amount), 0.045 * amount, s.d * 0.44 * (0.6 + 0.4 * amount));
-  m.userData.base = m.scale.clone();
-  tray.add(m); return m;
-}
-const tray = makeTray();
-const trayHeaps = [];
-const camera = new THREE.PerspectiveCamera(68, 16 / 9, 0.04, 80);
-camera.rotation.order = 'YXZ';
-scene.add(camera);
-const HELD_POS = new THREE.Vector3(0.0, -0.27, -0.47);
-function holdTray() { camera.add(tray); tray.position.copy(HELD_POS); tray.rotation.set(0.55, 0, 0); tray.visible = true; }
-function putTrayOnTable() { scene.add(tray); tray.position.set(SEAT.x, 0.76, SEAT.tableZ - 0.18); tray.rotation.set(0, Math.PI, 0); }
-tray.visible = false; scene.add(tray);
-
-// ghost tray across (event 3)
-const ghostTray = makeTray();
-addHeap(ghostTray, 0, M.rice, 0.45); addHeap(ghostTray, 1, FOODS[0].mat, 0.3); addHeap(ghostTray, 3, FOODS[5].mat, 0.5); addHeap(ghostTray, 4, FOODS[3].mat, 0.6);
-for (const dx of [-0.02, 0.02]) { const c = new THREE.Mesh(box(0.006, 0.006, 0.24), M.wood); c.position.set(0.25 + dx, 0.03, 0); ghostTray.add(c); }
-ghostTray.position.set(SEAT.x, 0.76, SEAT.tableZ + 0.2); ghostTray.rotation.y = 0.08;
-ghostTray.visible = false; scene.add(ghostTray);
-// own name card
-const myCard = new THREE.Mesh(box(0.16, 0.08, 0.01), M.nameCard);
-myCard.position.set(SEAT.x + 0.3, 0.8, SEAT.tableZ - 0.02); myCard.rotation.y = Math.PI; scene.add(myCard);
-
-/* =========================================================
    RENDERER
    ========================================================= */
 const canvas = document.getElementById('c');
@@ -349,6 +202,29 @@ const sfx = {
     tone({ f: hi ? 900 : 700, peak: 0.016 * vol, dec: 0.045, pan });
     // room echo, stronger when far from the clock
     noiseHit({ type: 'bandpass', f: (hi ? 2600 : 1800) * bright, q: 1.2, peak: 0.05 * vol * (1.2 - near), dec: 0.05, when: 0.07, pan: -pan * 0.5 });
+  },
+  punch() {   // time recorder: heavy clunk, ratchet, little bell
+    noiseHit({ type: 'lowpass', f: 380, peak: 0.7, dec: 0.22 }); tone({ f: 85, peak: 0.3, dec: 0.25, f2: 55 });
+    for (let i = 0; i < 5; i++) noiseHit({ type: 'highpass', f: 3500, peak: 0.12, dec: 0.012, when: 0.05 + i * 0.03 });
+    noiseHit({ type: 'lowpass', f: 600, peak: 0.45, dec: 0.12, when: 0.22 });
+    tone({ f: 1760, peak: 0.08, dec: 1.1, when: 0.26 }); tone({ f: 3520, peak: 0.015, dec: 0.6, when: 0.26 });
+  },
+  creak() {   // the double door swinging open
+    noiseHit({ f: 320, f2: 760, q: 9, peak: 0.12, a: 0.25, dec: 1.3 });
+    noiseHit({ f: 900, f2: 520, q: 12, peak: 0.05, a: 0.4, dec: 0.9, when: 0.3 });
+    noiseHit({ type: 'lowpass', f: 300, peak: 0.35, dec: 0.25, when: 1.55 }); tone({ f: 70, peak: 0.15, dec: 0.3, when: 1.55 });
+  },
+  rattle() { for (let i = 0; i < 4; i++) noiseHit({ type: 'lowpass', f: 900, peak: 0.3, dec: 0.05, when: i * 0.09 + Math.random() * 0.03 }); },
+  knock(sp) {
+    if (!S.ctx) return; const dest = spatialDest(sp);
+    for (let i = 0; i < 3; i++) { noiseHit({ type: 'lowpass', f: 420, peak: 0.6 * sp.vol, dec: 0.08, when: i * 0.3, dest }); tone({ f: 110, peak: 0.25 * sp.vol, dec: 0.1, when: i * 0.3, dest }); }
+  },
+  clatter() {   // every chair turned upside down onto the tables at once
+    for (let i = 0; i < 22; i++) {
+      const w = Math.random() * 0.9, pan = Math.random() * 1.6 - 0.8;
+      noiseHit({ type: 'lowpass', f: 700 + Math.random() * 500, peak: 0.16, dec: 0.06, when: w, pan });
+      tone({ f: 150 + Math.random() * 140, peak: 0.06, dec: 0.08, when: w, pan });
+    }
   },
   pour() { noiseHit({ type: 'lowpass', f: 600, q: 0.5, peak: 0.25, a: 0.05, dec: 0.9 }); tone({ f: 90, peak: 0.1, dec: 0.3, when: 0.4 }); },
 };

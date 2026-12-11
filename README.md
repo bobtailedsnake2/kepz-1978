@@ -11,9 +11,11 @@
 - `index.html`：遊戲頁面，依序載入 `js/` 裡的程式
 - `js/0-voice.js`：廣播字幕
 - `js/1-textures.js`：程式產生的貼圖與材質
-- `js/2-world.js`：食堂場景、桌椅與擺設
-- `js/3-scene-audio.js`：場景組裝、燈光、音效
-- `js/4-game.js`：介面、操作、互動與事件
+- `js/2-world.js`：食堂場景、門、桌椅與擺設
+- `js/3-scene.js`：場景組裝、吊扇與時鐘
+- `js/3b-corridor.js`：起點長廊（頂點烘焙燈光）、打卡鐘、燈光與互動物件
+- `js/3c-audio.js`：渲染器與音效
+- `js/4-game.js`：介面、操作、打卡、互動與事件
 - `js/5-update.js`：每幀更新與主迴圈
 
 ## 遊玩

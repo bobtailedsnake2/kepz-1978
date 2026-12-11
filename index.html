@@ -99,6 +99,22 @@
   #end p { opacity:.7; font-size:14px; letter-spacing:.12em; line-height:1.9; }
   #fade { position:fixed; inset:0; background:#000; opacity:0; transition:opacity 3s; pointer-events:none; }
   #hudclock { color:#ffd9a8; }
+  /* time card */
+  #card { position:fixed; inset:0; z-index:8; display:none; align-items:center; justify-content:center; pointer-events:none; background:rgba(0,0,0,.4); }
+  #card.show { display:flex; }
+  .tc { width:min(300px,72vw); background:#ece4cb; color:#2a2a26; padding:12px 16px 14px; transform:rotate(-2.5deg);
+    box-shadow:0 14px 40px rgba(0,0,0,.7); font-family:"Courier New",monospace; animation:cardIn .35s ease-out; }
+  @keyframes cardIn { from { transform:translateY(40px) rotate(-2.5deg); opacity:0; } }
+  .tch { font-family:"Noto Serif TC","Songti TC","PMingLiU",serif; color:#7a1d16; text-align:center; font-size:18px; letter-spacing:.6em; font-weight:700;
+    border-bottom:2px solid #7a1d16; padding-bottom:4px; }
+  .tcm { font-size:11px; letter-spacing:.06em; margin:6px 0 6px; font-family:"Noto Sans TC","PingFang TC",sans-serif; }
+  .tcm b { font-family:"Courier New",monospace; font-size:13px; }
+  .tc table { width:100%; border-collapse:collapse; font-size:14px; }
+  .tc th { font-family:"Noto Sans TC","PingFang TC",sans-serif; font-weight:500; font-size:11px; border:1px solid #9b8f70; padding:2px; color:#7a1d16; }
+  .tc td { border:1px solid #9b8f70; text-align:center; height:24px; color:#3b3a8a; font-weight:700; }
+  .tc td:first-child { color:#2a2a26; font-weight:400; }
+  .tc td.stamp { color:#5a2a9a; animation:stamp .28s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes stamp { from { transform:scale(2.2); opacity:0; } }
   @media (max-height:560px) {
     #start { align-items:flex-start; overflow-y:auto; padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 10px) calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 10px); }
     .card { margin:auto; padding:18px 24px 18px; width:min(680px,100%); }
@@ -129,6 +145,11 @@
   <div id="tTop"><button id="btnMute" class="tsm">聲音</button><button id="btnPause" class="tsm">暫停</button></div>
 </div>
 <div id="rotate">橫向握持，視野比較完整</div>
+<div id="card"><div class="tc">
+  <div class="tch">考勤卡</div>
+  <div class="tcm">民國六十七年十二月　第三廠　工號 <b>0347</b></div>
+  <table><thead><tr><th>日期</th><th>上班</th><th>下班</th></tr></thead><tbody id="tcRows"></tbody></table>
+</div></div>
 <div id="fade"></div>
 <div id="start" class="overlay">
   <div class="card">
@@ -136,8 +157,8 @@
     <h1>加工區・放飯</h1>
     <h2>第一關　食堂　19:00</h2>
     <p class="lede">1966 年，全世界第一座加工出口區在高雄前鎮成立。不到十年，園區裡每五個員工就有四個是女性——多半剛從南部農村出來，穿著藍色制服，在電子、成衣廠的產線上輪班。</p>
-    <p class="lede">晚班七點半開工。現在是七點，放飯時間。<br>食堂裡，只剩你一個人。</p>
-    <p class="lede dim">拿餐盤、夾菜、回座位吃飯。燈熄了，就自己去把它打開。</p>
+    <p class="lede">晚班七點半開工。現在是七點，先打卡，再去放飯。<br>食堂裡，只剩你一個人。</p>
+    <p class="lede dim">打卡、拿餐盤、夾菜、回座位吃飯。燈熄了，就自己去把它打開。</p>
     <div class="row" style="margin-top:6px">
       <span class="lbl">版本</span>
       <button data-mode="desktop">電腦版</button>
@@ -176,7 +197,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 window.THREE = THREE; window.mergeGeometries = mergeGeometries;
-const PARTS = ["0-voice", "1-textures", "2-world", "3-scene-audio", "4-game", "5-update"];
+const PARTS = ["0-voice", "1-textures", "2-world", "3-scene", "3b-corridor", "3c-audio", "4-game", "5-update"];
 const bust = Date.now();
 for (const p of PARTS) {
   await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = `js/${p}.js?v=${bust}`; s.onload = ok; s.onerror = bad; document.body.appendChild(s); });

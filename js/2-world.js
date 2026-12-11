@@ -1,56 +1,5 @@
 'use strict';
 /* =========================================================
-   GEOMETRY HELPERS
-   ========================================================= */
-function box(w, h, d, uvs = 0) {
-  const g = new THREE.BoxGeometry(w, h, d);
-  if (uvs) {
-    const uv = g.attributes.uv;
-    const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
-    for (let f = 0; f < 6; f++) for (let i = 0; i < 4; i++) {
-      const k = f * 4 + i;
-      uv.setXY(k, uv.getX(k) * dims[f][0] / uvs, uv.getY(k) * dims[f][1] / uvs);
-    }
-  }
-  return g;
-}
-function plane(w, h, uvs = 0) {
-  const g = new THREE.PlaneGeometry(w, h);
-  if (uvs) {
-    const uv = g.attributes.uv;
-    for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * w / uvs, uv.getY(k) * h / uvs);
-  }
-  return g;
-}
-const cyl = (rt, rb, h, seg = 8, open = false) => new THREE.CylinderGeometry(rt, rb, h, seg, 1, open);
-
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
-class Builder {
-  constructor() { this.buckets = new Map(); }
-  add(geo, mat, x, y, z, ry = 0, rx = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
-    _e.set(rx, ry, rz, 'YXZ'); _q.setFromEuler(_e);
-    _m.compose(_p.set(x, y, z), _q, _s.set(sx, sy, sz));
-    let g = geo.index ? geo.toNonIndexed() : geo.clone();
-    g.applyMatrix4(_m);
-    if (!this.buckets.has(mat)) this.buckets.set(mat, []);
-    this.buckets.get(mat).push(g);
-  }
-  // add a sub-model with its own local transform (array of [geo,mat,x,y,z,ry,rx,rz,sx,sy,sz])
-  addModel(parts, x, y, z, ry = 0) {
-    const c = Math.cos(ry), s = Math.sin(ry);
-    for (const p of parts) {
-      const [geo, mat, px = 0, py = 0, pz = 0, pry = 0, prx = 0, prz = 0, sx = 1, sy = 1, sz = 1] = p;
-      this.add(geo, mat, x + px * c + pz * s, y + py, z - px * s + pz * c, ry + pry, prx, prz, sx, sy, sz);
-    }
-  }
-  build() {
-    const out = [];
-    for (const [mat, geos] of this.buckets) out.push({ mat, geo: mergeGeometries(geos, false) });
-    return out;
-  }
-}
-
-/* =========================================================
    LAYOUT (chunk-local coordinates, x/z in [-14,14])
    ========================================================= */
 const TABLES = [];
@@ -58,11 +7,12 @@ for (const x of [-10.5, -5.5, 5.5, 10.5]) for (const z of [-10.6, -7.0, -3.4, 3.
 const CHAIRS = [];
 TABLES.forEach((t, ti) => {
   for (const s of [-1, 1]) for (const dx of [-0.6, 0, 0.6]) {
-    CHAIRS.push({ x: t.x + dx, z: t.z + s * 0.62, ry: s < 0 ? 0 : Math.PI, table: ti });
+    CHAIRS.push({ x: t.x + dx, z: t.z + s * 0.62, ry: s < 0 ? 0 : Math.PI, table: ti, s, dx });
   }
 });
 const SEAT = { x: -4.9, z: 6.38, tableZ: 7.0 };
 const SEAT_CHAIR = CHAIRS.findIndex(c => Math.abs(c.x - SEAT.x) < 0.01 && Math.abs(c.z - SEAT.z) < 0.05);
+const GHOST_CHAIR = CHAIRS.findIndex(c => Math.abs(c.x - SEAT.x) < 0.01 && Math.abs(c.z - (SEAT.tableZ + 0.62)) < 0.05);
 const COLUMNS = [[-7, -7], [7, -7], [-7, 7], [7, 7]];
 const FIXTURES = [];
 for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) FIXTURES.push([-10.5 + 7 * i, -10.5 + 7 * j]);
@@ -176,9 +126,27 @@ wall('x', -HALF, [
   { a: 4.5, b: 6.5, y0: TILE_H, y1: 2.75, blind: -1, blindN: 20 },
   { a: 9.5, b: 11.5, y0: TILE_H, y1: 2.75, blind: 1, blindN: 6 },
 ]);
-// collision for east/south (neighbour's walls)
-COL.push(...COL.map(b => b.slice()).filter(b => b[0] < -HALF + 0.5 && b[2] < -HALF + 0.5).map(b => [b[0] + CH, b[1], b[2] + CH, b[3]]));
-COL.push(...COL.map(b => b.slice()).filter(b => b[1] < -HALF + 0.5 && b[3] < -HALF + 0.5).map(b => [b[0], b[1] + CH, b[2], b[3] + CH]));
+// single room now: east and south walls (south door opens onto the corridor)
+wall('z', HALF, [{ a: -DOOR, b: DOOR, y0: 0, y1: DOORH }]);
+wall('x', HALF, [{ a: -DOOR, b: DOOR, y0: 0, y1: DOORH }]);
+// closed double doors (green painted, small dark windows)
+M.door = lam({ color: 0x56715f });
+const doorLeafParts = (sx) => [
+  [box(1.22, 2.44, 0.05), M.door, 0, 1.22, 0],
+  [box(0.42, 0.55, 0.056), M.glass, 0, 1.78, 0],
+  [box(0.03, 0.3, 0.07), M.steel, -sx * 0.5, 1.1, 0],
+  [box(1.1, 0.18, 0.058), M.steel, 0, 0.12, 0],
+];
+const lockedDoorParts = [
+  ...doorLeafParts(1).map(p => { const q = p.slice(); q[2] = (q[2] || 0) - 0.62; return q; }),
+  ...doorLeafParts(-1).map(p => { const q = p.slice(); q[2] = (q[2] || 0) + 0.62; return q; }),
+];
+const LOCKED = [{ x: 0, z: -HALF, ry: 0 }, { x: -HALF, z: 0, ry: Math.PI / 2 }, { x: HALF, z: 0, ry: Math.PI / 2 }];
+LOCKED.forEach(d => {
+  staticB.addModel(lockedDoorParts, d.x, 0, d.z, d.ry);
+  if (d.ry) colBox(d.x, d.z, WT, DOOR * 2); else colBox(d.x, d.z, DOOR * 2, WT);
+});
+const DOOR_COL = [-DOOR, HALF - WT / 2, DOOR, HALF + WT / 2];   // main (south) door while closed
 
 // floor & ceiling
 staticB.add(plane(CH, CH, 1.4), M.floor, 0, 0, 0, 0, -Math.PI / 2);
@@ -286,11 +254,12 @@ const tableParts = [
 TABLES.forEach(t => { staticB.addModel(tableParts, t.x, 0, t.z); colBox(t.x, t.z, 1.82, 0.82); });
 // condiment: soy sauce bottle on some tables
 const soyMat = lam({ color: 0x2a140a });
+const tableItemsB = new Builder();
 TABLES.forEach((t, i) => {
-  if (i % 3 === 0) staticB.add(cyl(0.025, 0.03, 0.14, 6), soyMat, t.x + 0.75, 0.83, t.z);
+  if (i % 3 === 0) tableItemsB.add(cyl(0.025, 0.03, 0.14, 6), soyMat, t.x + 0.75, 0.83, t.z);
 });
 // name cards on all tables (event)
-TABLES.forEach(t => { cardsB.add(box(0.16, 0.08, 0.01), M.nameCard, t.x - 0.6 + (R() - 0.5) * 0.2, 0.8, t.z + (R() - 0.5) * 0.3, (R() - 0.5) * 0.6); });
+TABLES.forEach(t => { for (const s of [-1, 1]) cardsB.add(box(0.16, 0.08, 0.008), M.nameCard, t.x + (R() - 0.5) * 1.2, 0.69, t.z + s * 0.415, 0, 0, (R() - 0.5) * 0.15); });
 
 // --- chairs (rebuildable) ---
 const chairParts = [
@@ -300,18 +269,33 @@ const chairParts = [
   [box(0.022, 0.5, 0.022), M.metalDark, -0.19, 0.68, -0.2],
   [box(0.022, 0.5, 0.022), M.metalDark, 0.19, 0.68, -0.2],
 ];
-function buildChairs(faceSeat) {
+// mode: 'normal' | 'face' (all turned toward your seat) | 'up' (upside down on the tables)
+const _mm = new THREE.Matrix4(), _rx = new THREE.Matrix4(), _ry = new THREE.Matrix4();
+function buildChairs(mode) {
   const b = new Builder();
   CHAIRS.forEach((c, i) => {
     let ry = c.ry, x = c.x, z = c.z;
-    if (faceSeat && i !== SEAT_CHAIR) {
-      ry = Math.atan2(SEAT.x - c.x, SEAT.z - c.z);
+    if (mode === 'up' && i !== SEAT_CHAIR && i !== GHOST_CHAIR) {
+      // seat resting on the tabletop, legs up, backrest hanging over the table edge
+      const t = TABLES[c.table];
+      _rx.makeRotationX(Math.PI); _ry.makeRotationY(c.ry + Math.PI);
+      _mm.makeTranslation(t.x + c.dx, 0.758 + 0.4775, t.z + c.s * 0.2).multiply(_ry).multiply(_rx);
+      b.addModelM(chairParts, _mm);
+      return;
     }
+    if (mode === 'up' && i === GHOST_CHAIR) { z += 0.14; ry += 0.12; }
+    if (mode === 'face' && i !== SEAT_CHAIR) ry = Math.atan2(SEAT.x - c.x, SEAT.z - c.z);
     b.addModel(chairParts, x, 0, z, ry);
   });
   return b.build();
 }
-CHAIRS.forEach((c, i) => { if (i !== SEAT_CHAIR) colBox(c.x, c.z, 0.42, 0.42); });
+const CHAIR_COL = [], GHOST_COL = [];
+CHAIRS.forEach((c, i) => {
+  if (i === SEAT_CHAIR) return;
+  const bx = [c.x - 0.21, c.z - 0.21, c.x + 0.21, c.z + 0.21];
+  CHAIR_COL.push(bx);
+  if (i === GHOST_CHAIR) GHOST_COL.push([c.x - 0.21, c.z - 0.07, c.x + 0.21, c.z + 0.35]);
+});
 
 // --- ceiling fans (animated, separate objects) ---
 // --- wall decorations ---

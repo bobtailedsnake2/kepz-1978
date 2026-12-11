@@ -1,5 +1,4 @@
 'use strict';
-
 /* =========================================================
    加工區 1978 — 第一關：食堂
    ========================================================= */
@@ -290,3 +289,67 @@ const FOODS = [
   { name: '紅燒豆腐', base: '#c8874a', spots: ['#e8c890', '#9a5228', '#f0dcb0'] },
 ];
 FOODS.forEach(f => { f.mat = lam({ map: foodTex(f.base, f.spots) }); });
+
+/* =========================================================
+   GEOMETRY HELPERS
+   ========================================================= */
+function box(w, h, d, uvs = 0) {
+  const g = new THREE.BoxGeometry(w, h, d);
+  if (uvs) {
+    const uv = g.attributes.uv;
+    const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+    for (let f = 0; f < 6; f++) for (let i = 0; i < 4; i++) {
+      const k = f * 4 + i;
+      uv.setXY(k, uv.getX(k) * dims[f][0] / uvs, uv.getY(k) * dims[f][1] / uvs);
+    }
+  }
+  return g;
+}
+function plane(w, h, uvs = 0) {
+  const g = new THREE.PlaneGeometry(w, h);
+  if (uvs) {
+    const uv = g.attributes.uv;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * w / uvs, uv.getY(k) * h / uvs);
+  }
+  return g;
+}
+const cyl = (rt, rb, h, seg = 8, open = false) => new THREE.CylinderGeometry(rt, rb, h, seg, 1, open);
+
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
+class Builder {
+  constructor() { this.buckets = new Map(); }
+  add(geo, mat, x, y, z, ry = 0, rx = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
+    _e.set(rx, ry, rz, 'YXZ'); _q.setFromEuler(_e);
+    _m.compose(_p.set(x, y, z), _q, _s.set(sx, sy, sz));
+    let g = geo.index ? geo.toNonIndexed() : geo.clone();
+    g.applyMatrix4(_m);
+    if (!this.buckets.has(mat)) this.buckets.set(mat, []);
+    this.buckets.get(mat).push(g);
+  }
+  // add a sub-model with its own local transform (array of [geo,mat,x,y,z,ry,rx,rz,sx,sy,sz])
+  addModel(parts, x, y, z, ry = 0) {
+    const c = Math.cos(ry), s = Math.sin(ry);
+    for (const p of parts) {
+      const [geo, mat, px = 0, py = 0, pz = 0, pry = 0, prx = 0, prz = 0, sx = 1, sy = 1, sz = 1] = p;
+      this.add(geo, mat, x + px * c + pz * s, y + py, z - px * s + pz * c, ry + pry, prx, prz, sx, sy, sz);
+    }
+  }
+  // add a sub-model with a full model matrix (allows flipping upside down)
+  addModelM(parts, mm) {
+    for (const p of parts) {
+      const [geo, mat, px = 0, py = 0, pz = 0, pry = 0, prx = 0, prz = 0, sx = 1, sy = 1, sz = 1] = p;
+      _e.set(prx, pry, prz, 'YXZ'); _q.setFromEuler(_e);
+      _m.compose(_p.set(px, py, pz), _q, _s.set(sx, sy, sz));
+      const full = mm.clone().multiply(_m);
+      const g = geo.index ? geo.toNonIndexed() : geo.clone();
+      g.applyMatrix4(full);
+      if (!this.buckets.has(mat)) this.buckets.set(mat, []);
+      this.buckets.get(mat).push(g);
+    }
+  }
+  build() {
+    const out = [];
+    for (const [mat, geos] of this.buckets) out.push({ mat, geo: mergeGeometries(geos, false) });
+    return out;
+  }
+}

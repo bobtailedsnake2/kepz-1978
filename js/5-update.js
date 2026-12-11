@@ -4,7 +4,9 @@
    ========================================================= */
 const fwd = new THREE.Vector3(), right = new THREE.Vector3();
 function collide(p) {
-  for (let it = 0; it < 2; it++) for (const b of COL) {
+  const lists = [COL, G.chairsUp ? GHOST_COL : CHAIR_COL];
+  if (!DOOR_ST.open) lists.push([DOOR_COL]); else lists.push(DOOR_OPEN_COL);
+  for (let it = 0; it < 2; it++) for (const list of lists) for (const b of list) {
     const cx = Math.max(b[0], Math.min(p.x, b[2])), cz = Math.max(b[1], Math.min(p.z, b[3]));
     const dx = p.x - cx, dz = p.z - cz, d2 = dx * dx + dz * dz;
     if (d2 < RADIUS * RADIUS) {
@@ -19,7 +21,7 @@ function collide(p) {
 function update(dt) {
   G.time += dt;
   // --- movement ---
-  if (!G.seated && !G.ended) {
+  if (!G.seated && !G.ended && !G.busy) {
     const sp = (keys.ShiftLeft || keys.ShiftRight) ? 4.0 : 2.5;
     fwd.set(-Math.sin(G.yaw), 0, -Math.cos(G.yaw)); right.set(Math.cos(G.yaw), 0, -Math.sin(G.yaw));
     let mx = 0, mz = 0;
@@ -41,8 +43,8 @@ function update(dt) {
       G.stepT -= dt * sp; if (G.stepT <= 0) { G.stepT = 1.55; sfx.step(); }
     }
     collide(G.pos);
-    if (G.pos.x > HALF) G.pos.x -= CH; if (G.pos.x < -HALF) G.pos.x += CH;
-    if (G.pos.z > HALF) G.pos.z -= CH; if (G.pos.z < -HALF) G.pos.z += CH;
+  }
+  if (!G.seated) {
     camera.position.set(G.pos.x, EYE + Math.sin(G.bob) * 0.03, G.pos.z);
   } else if (G.seated) {
     G.sitT = Math.min(1, G.sitT + dt * 3);
@@ -109,6 +111,19 @@ function update(dt) {
     if (G.crowdT <= 0) { G.crowdT = 0.15 + Math.random() * 0.7; if (Math.random() < 0.6) sfx.clink(Math.random() * 2 - 1, 0.35 + Math.random() * 0.4); else sfx.chop(); }
   }
 
+  // main door swing
+  if (DOOR_ST.open && DOOR_ST.t < 1) {
+    DOOR_ST.t = Math.min(1, DOOR_ST.t + dt / 1.6);
+    const e = 1 - Math.pow(1 - DOOR_ST.t, 3), a = e * 1.75;
+    doorL.rotation.y = a; doorR.rotation.y = -a;
+  }
+  // corridor tubes: old, buzzing, sometimes stutter
+  G.corrFlickT -= dt;
+  if (G.corrFlickT <= 0) { G.corrFlickT = 8 + Math.random() * 16; G.corrStutter = 0.3 + Math.random() * 0.5; }
+  let cl = 1;
+  if (G.corrStutter > 0) { G.corrStutter -= dt; cl = Math.random() < 0.5 ? 0.35 : 1; }
+  if (cl !== G.corrLevel) { G.corrLevel = cl; for (const m of CORR_MATS) m.color.copy(m.userData.base).multiplyScalar(cl); }
+
   // fans & clocks
   const fanSp = G.level > 0.5 ? 3.2 : 0;
   G.fanSpeed = (G.fanSpeed || 3.2) + (fanSp - (G.fanSpeed || 3.2)) * Math.min(1, dt * (fanSp ? 1.2 : 0.25));
@@ -122,10 +137,13 @@ function update(dt) {
     if (S.ctx && G.started && !G.ended && G.light !== 'off') {   // the clock falls silent in the dark
       // nearest wall clock (above W/E doors), panned in stereo
       const px = camera.position.x, pz = camera.position.z;
-      const cx = px < 0 ? -HALF : HALF, dx = cx - px, dz = -pz, d = Math.hypot(dx, dz) || 1;
+      let cx = px < 0 ? -HALF : HALF, cz = 0;
+      const pd = Math.hypot(PUNCH.x - px, PUNCH.z - pz), punchNear = Math.pow(Math.max(0, 1 - pd / 7), 1.5);
       // loudness follows distance to the clock wall (W/E walls), audible everywhere
       const wallD = Math.max(0, HALF - Math.abs(px));       // 0 at the wall .. 14 at room centre line
-      const near = Math.pow(1 - wallD / HALF, 1.6);
+      let near = pz < HALF ? Math.pow(1 - wallD / HALF, 1.6) : 0;
+      if (punchNear > near) { near = punchNear; cx = PUNCH.x; cz = PUNCH.z; }
+      const dx = cx - px, dz = cz - pz, d = Math.hypot(dx, dz) || 1;
       const vol = 0.5 + 1.7 * near;
       const pan = Math.max(-0.8, Math.min(0.8, (dx * Math.cos(G.yaw) - dz * Math.sin(G.yaw)) / d));
       sfx.tick((si & 1) === (G.secDir > 0 ? 0 : 1), vol, pan, near);
@@ -133,7 +151,7 @@ function update(dt) {
   }
 
   // pool lights follow nearest fixtures
-  const gx = Math.round((camera.position.x - 3.5) / 7) * 7 + 3.5, gz = Math.round((camera.position.z - 3.5) / 7) * 7 + 3.5;
+  const gx = Math.max(-3.5, Math.min(3.5, Math.round((camera.position.x - 3.5) / 7) * 7 + 3.5)), gz = Math.max(-3.5, Math.min(3.5, Math.round((camera.position.z - 3.5) / 7) * 7 + 3.5));
   let k = 0;
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
     const l = POOL[k++]; const x = gx + i * 7, z = gz + j * 7;
@@ -191,7 +209,7 @@ function applyLights(level) {
   M.tube.color.copy(TUBE_OFF).lerp(TUBE_ON, level);
   scene.fog.color.copy(FOG_OFF).lerp(FOG_ON, level);
   scene.background.copy(scene.fog.color);
-  scene.fog.far = 13 + 13 * level; scene.fog.near = 1.5 + 2 * level;
+  scene.fog.far = 21 + 5 * level; scene.fog.near = 2 + 1.5 * level;   // keep the lit corridor door visible as a beacon in the dark
 }
 
 /* =========================================================
@@ -212,7 +230,7 @@ function loop(now) {
   renderer.render(scene, camera);
 }
 function POOLsetup() {
-  const gx = Math.round((camera.position.x - 3.5) / 7) * 7 + 3.5, gz = Math.round((camera.position.z - 3.5) / 7) * 7 + 3.5;
+  const gx = Math.max(-3.5, Math.min(3.5, Math.round((camera.position.x - 3.5) / 7) * 7 + 3.5)), gz = Math.max(-3.5, Math.min(3.5, Math.round((camera.position.z - 3.5) / 7) * 7 + 3.5));
   let k = 0;
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
     const l = POOL[k++]; const x = gx + i * 7, z = gz + j * 7;
@@ -233,6 +251,9 @@ window.__kepz = {
   frame() { renderer.render(scene, camera); },
   event(n) { runEvent(n); },
   tts: TTS,
+  punch(kind) { punchCard(kind); },
+  openDoor() { openDoor(); DOOR_ST.t = 1; doorL.rotation.y = 1.75; doorR.rotation.y = -1.75; },
+  chairs(m) { rebuildChairs(m); G.chairsUp = m === 'up'; tableItemsGroup.visible = m !== 'up'; },
   mobile(m) { setMode(m ? 'mobile' : 'desktop'); },
   hit(type, key, val) { curHit = hits.find(h => h.userData.type === type && (key ? h.userData[key] === val : true)); interact(); },
   press() { interact(); },

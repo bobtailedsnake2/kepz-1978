@@ -49,9 +49,10 @@ function updatePA(dt) {
    ========================================================= */
 const G = {
   started: false, running: false, ended: false,
-  pos: new THREE.Vector3(0, 0, 12.3), yaw: 0, pitch: -0.02,
+  pos: new THREE.Vector3(0.5, 0, CZ0 + 1.9), yaw: -0.35, pitch: -0.02,
   bob: 0, stepT: 0, lastSec: -1,
-  phase: 'getTray',      // getTray, pickFood, goSeat, eating, cleanup, end
+  phase: 'punchIn',      // punchIn, getTray, pickFood, goSeat, eating, cleanup, end2, punchOut, end
+  busy: false, chairsUp: false, corrLevel: 1, corrFlickT: 12,
   holding: false, seated: false, sitT: 0, sitFrom: null,
   dishes: [], rice: false,
   progress: 0, eating: false, chopT: 0,
@@ -118,8 +119,7 @@ $('startBtn').addEventListener('click', () => {
   G.started = true; G.running = true;
   if (!MOBILE) requestLock();
   setGain(S.hum, 0.5, 0.5);
-  setObjective('拿一個鐵餐盤<small>餐檯左端</small>');
-  setTimeout(() => broadcast([0, 1]), 3500);
+  setObjective('打卡上班<small>門右邊的打卡鐘</small>');
   setTimeout(() => toast(MOBILE ? '左邊拖曳走路　·　右邊拖曳轉頭' : 'E 互動　·　按住滑鼠左鍵吃飯', 4), 900);
 });
 ui.pause.addEventListener('click', () => { audioInit(); if (freeLook || MOBILE) { ui.pause.style.display = 'none'; G.running = true; } else requestLock(); });
@@ -189,7 +189,7 @@ const center = new THREE.Vector2(0, 0);
 let curHit = null;
 function labelFor(h) {
   const u = h.userData;
-  const dark = G.light !== 'on';
+  const dark = G.light !== 'on' && G.light !== 'blip';
   switch (u.type) {
     case 'trays': return G.phase === 'getTray' ? '拿一個鐵餐盤' : null;
     case 'food': {
@@ -208,15 +208,19 @@ function labelFor(h) {
       if (G.phase === 'cleanup' && !G.holding) return '拿起餐盤';
       return G.phase === 'getTray' || G.phase === 'pickFood' ? '工號牌：0347' : null;
     case 'switch': return dark ? '扳開電燈開關' : '電燈開關';
+    case 'punch': return G.phase === 'punchIn' ? '打卡（上班）' : G.phase === 'punchOut' ? '打卡（下班）' : '打卡鐘';
+    case 'door': return DOOR_ST.open ? null : (G.phase === 'punchIn' ? '門關著' : null);
+    case 'locked': return '門';
     case 'slop': return G.phase === 'cleanup' && G.holding ? '倒掉剩菜，放回餐盤' : (G.phase === 'cleanup' ? null : '餿水桶');
   }
   return null;
 }
 function interact() {
+  if (G.busy) return;
   if (G.seated) { standUp(); return; }
   if (!curHit) return;
   const u = curHit.userData;
-  const dark = G.light !== 'on';
+  const dark = G.light !== 'on' && G.light !== 'blip';
   if (u.type === 'trays' && G.phase === 'getTray') {
     G.phase = 'pickFood'; G.holding = true; holdTray(); sfx.clink(0, 1.4);
     setObjective(objFood());
@@ -239,9 +243,47 @@ function interact() {
     if (dark && G.light === 'off' && u.idx === G.activeSwitch) restoreLights();
     else if (dark) toast(G.light === 'off' ? '這個開關……沒有反應。' : '……', 2);
     else toast('燈是亮的。', 1.5);
+  } else if (u.type === 'punch') {
+    if (G.phase === 'punchIn' || G.phase === 'punchOut') punchCard(G.phase === 'punchIn' ? 'in' : 'out');
+    else toast('還不是打卡的時候。', 2);
+  } else if (u.type === 'door' && !DOOR_ST.open) {
+    sfx.rattle(); toast('門關著。先打卡。', 2);
+  } else if (u.type === 'locked') {
+    sfx.rattle(); toast('門鎖住了。', 2);
+    if (G.light === 'off' && Math.random() < 0.6) { const sp = spatial(u.x, u.z); setTimeout(() => sfx.knock(spatial(u.x, u.z)), 1300); }
   } else if (u.type === 'slop' && G.phase === 'cleanup' && G.holding) {
     finishLevel();
   }
+}
+/* ---------- time card & door ---------- */
+const CARD_ROWS = [['12/08', '18:52', '03:31'], ['12/09', '18:55', '03:30'], ['12/10', '18:57', ''], ['12/11', '', '']];
+function renderCard(stamp) {
+  $('tcRows').innerHTML = CARD_ROWS.map((r, i) => `<tr><td>${r[0]}</td><td class="${stamp === 'in' && i === 3 ? 'stamp' : ''}">${r[1]}</td><td class="${stamp === 'out' && i === 3 ? 'stamp' : ''}">${r[2]}</td></tr>`).join('');
+}
+function punchCard(kind) {
+  G.busy = true;
+  renderCard(null); $('card').classList.add('show');
+  setTimeout(() => {
+    sfx.punch();
+    if (kind === 'in') CARD_ROWS[3][1] = '19:00'; else CARD_ROWS[3][2] = '19:00';
+    renderCard(kind);
+  }, 650);
+  setTimeout(() => {
+    $('card').classList.remove('show'); G.busy = false;
+    if (kind === 'in') {
+      openDoor();
+    } else {
+      G.phase = 'end'; setObjective(''); endSequence();
+    }
+  }, 2900);
+}
+function openDoor() {
+  if (DOOR_ST.open) return;
+  DOOR_ST.open = true; DOOR_ST.t = 0; sfx.creak();
+  const i = hits.indexOf(doorHit); if (i >= 0) hits.splice(i, 1);
+  G.phase = 'getTray';
+  setTimeout(() => { if (G.phase === 'getTray') setObjective('拿一個鐵餐盤<small>餐檯左端</small>'); }, 900);
+  setTimeout(() => broadcast([0, 1]), 2600);
 }
 function objFood() {
   return `夾菜　<b>${G.dishes.length}/4</b>　盛飯　<b>${G.rice ? 1 : 0}/1</b><small>四菜一湯，三素一葷</small>`;
@@ -306,7 +348,13 @@ function startFootsteps() {
 }
 function lightsOff() {
   G.light = 'off'; sfx.clunk(); setGain(S.hum, 0, 0.02);
-  if (G.phase === 'end2') { G.ghost.ev = null; setTimeout(() => { if (S.ctx) { const a = Math.random() * 6.28; sfx.glass(spatial(camera.position.x + Math.cos(a) * 4, camera.position.z + Math.sin(a) * 4)); } }, 900); G.crowdOn = true; G.bIdx = 6; setObjective(''); endSequence(); return; }
+  if (G.phase === 'end2') {
+    G.phase = 'punchOut'; G.crowdOn = true; G.bIdx = 5;
+    G.ghost.ev = null; G.ghost.nextFoot = 3 + Math.random() * 2; G.ghost.glassDone = true;
+    toast('燈全熄了。回到門外，打卡下班。', 5);
+    setObjective('打卡下班<small>門外走廊的打卡鐘</small>');
+    return;
+  }
   const p = PANELS[G.activeSwitch];
   pilot.position.set(p.x + Math.sin(p.ry) * 0.085, 1.66, p.z + Math.cos(p.ry) * 0.085); pilot.visible = true;
   pilotLight.position.set(p.x + Math.sin(p.ry) * 0.35, 1.7, p.z + Math.cos(p.ry) * 0.35);
@@ -322,7 +370,7 @@ function lightsOff() {
   // arm the dark-time phenomena
   G.ghost.ev = null;
   G.ghost.nextFoot = G.bIdx === 1 ? 4 + Math.random() * 3 : 1.5 + Math.random() * 3;
-  G.ghost.glassDone = G.bIdx < 2; G.ghost.glassT = 2.5 + Math.random() * 6;
+  G.ghost.glassDone = G.bIdx !== 3; G.ghost.glassT = 2.5 + Math.random() * 6;   // the glass breaks during one blackout only
 }
 function restoreLights() {
   G.light = 'starting'; G.flickT = 0.9; G.flickNext = 0; pilot.visible = false; pilotLight.intensity = 0;
@@ -339,6 +387,7 @@ function runEvent(n) {
     for (let i = 0; i < 7; i++) sfx.scrape(i * 0.07 + Math.random() * 0.05, Math.random() * 2 - 1);
   } else if (n === 3) {
     ghostTray.visible = true; G.secDir = -1;
+    rebuildChairs('up'); G.chairsUp = true; tableItemsGroup.visible = false; sfx.clatter();
     broadcast([4, 5, 6], true);
   } else if (n === 4) {
     cardsGroup.visible = true; foodGroup.visible = false;
@@ -370,6 +419,6 @@ function endSequence() {
     setGain(S.crowd, 0, 0.5); setGain(S.hum, 0, 0.1);
     document.exitPointerLock?.();
     ui.end.style.display = 'flex'; ui.hud.style.display = 'none';
-    $('stats').textContent = `熄燈 ${G.blackouts + 1} 次　·　牆上的鐘始終停在 7:00`;
+    $('stats').textContent = `熄燈 ${G.blackouts + 1} 次　·　上班、下班都打在 19:00`;
   }, 4500);
 }
