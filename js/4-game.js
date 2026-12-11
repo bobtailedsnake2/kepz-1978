@@ -257,16 +257,100 @@ function interact() {
   }
 }
 /* ---------- time card & door ---------- */
-const CARD_ROWS = [['12/08', '18:52', '03:31'], ['12/09', '18:55', '03:30'], ['12/10', '18:57', ''], ['12/11', '', '']];
+// time card: drawn into a tiny canvas and blown up with nearest-neighbour scaling (pixelated, worn)
+const CARD = { in: '', out: '' };
+const CARD_DAYS = { 1: ['18:52', '03:31'], 2: ['18:55', '03:30'], 4: ['18:50', '03:32'], 5: ['18:54', '03:30'], 6: ['18:56', '03:31'],
+  7: ['18:53', '03:30'], 8: ['18:52', '03:31'], 9: ['18:55', '03:30'], 10: ['18:57', ''] };
+const cardRng = rng(347);
+const cardPaper = (() => {   // the aged paper + printed form, drawn once
+  const W = 150, H = 300, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'), r = cardRng;
+  g.fillStyle = '#dccc9c'; g.fillRect(0, 0, W, H);
+  // yellowing towards the edges, stains, a fold crease
+  const eg = g.createRadialGradient(W / 2, H / 2, 40, W / 2, H / 2, 190);
+  eg.addColorStop(0, 'rgba(0,0,0,0)'); eg.addColorStop(1, 'rgba(120,90,30,0.35)');
+  g.fillStyle = eg; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 7; i++) {
+    const x = r() * W, y = r() * H, rr = 6 + r() * 26, gr = g.createRadialGradient(x, y, 0, x, y, rr);
+    gr.addColorStop(0, 'rgba(130,95,40,0.16)'); gr.addColorStop(0.8, 'rgba(130,95,40,0.06)'); gr.addColorStop(1, 'rgba(130,95,40,0)');
+    g.fillStyle = gr; g.fillRect(x - rr, y - rr, rr * 2, rr * 2);
+  }
+  g.strokeStyle = 'rgba(110,80,30,0.28)'; g.lineWidth = 1.2; g.beginPath(); g.arc(112, 58, 13, 0.4, 5.6); g.stroke();   // old cup ring
+  const ink = 'rgba(52,96,150,0.78)', inkL = 'rgba(52,96,150,0.55)';
+  g.fillStyle = ink; g.strokeStyle = ink; g.lineWidth = 1;
+  const line = (x0, y0, x1, y1, st = ink) => { g.strokeStyle = st; g.beginPath(); g.moveTo(x0 + 0.5, y0 + 0.5); g.lineTo(x1 + 0.5, y1 + 0.5); g.stroke(); };
+  const txt = (t, x, y, size, col = ink, align = 'left', font = FONT) => { g.fillStyle = col; g.font = `${size}px ${font}`; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(t, x, y); };
+  // header band
+  g.fillStyle = 'rgba(52,96,150,0.82)'; g.fillRect(4, 4, W - 8, 15);
+  txt('打 卡 鐘 專 用', W / 2 + 8, 12, 10, '#e6dab4', 'center', SERIF);
+  g.strokeStyle = '#e6dab4'; g.beginPath(); g.arc(17, 11.5, 4.5, 0, 6.3); g.stroke();
+  // NO. / name
+  txt('NO.', 6, 27, 8); line(22, 32, 66, 32); txt('姓名', 72, 27, 8); line(92, 32, W - 6, 32);
+  // info boxes
+  g.strokeStyle = ink; g.strokeRect(4.5, 36.5, W - 9, 30);
+  line(4, 46, W - 4, 46); line(30, 36, 30, 46); line(92, 36, 92, 46); line(108, 36, 108, 46);
+  txt('部門', 7, 41, 6.5); txt('職位', 94, 41, 6);
+  const heads = ['日數', '工作日數', '加班數', '扣除數', '實付工資'];
+  heads.forEach((h, i) => { const x = 4 + i * 28.4; if (i) line(x, 46, x, 66); txt(h, x + 14, 51, 5.5, ink, 'center'); });
+  line(4, 56, W - 4, 56);
+  // title
+  txt('考　勤　表', W / 2, 78, 10, ink, 'center', SERIF);
+  txt('年', 72, 92, 7.5); txt('月份', 112, 92, 7.5); line(40, 97, 68, 97, inkL); line(84, 97, 110, 97, inkL);
+  // table
+  const top = 102, hh = 18, rh = 11, x0 = 4, cols = [12, 20, 20, 20, 20, 20, 20, 10];
+  const xs = [x0]; cols.forEach(w => xs.push(xs[xs.length - 1] + w));
+  const bottom = top + hh + rh * 15;
+  g.strokeStyle = ink; g.strokeRect(x0 + 0.5, top + 0.5, xs[xs.length - 1] - x0, bottom - top);
+  xs.slice(1, -1).forEach((x, i) => line(x, i % 2 === 0 || i === 6 ? top : top + 9, x, bottom));
+  line(xs[1], top + 9, xs[7], top + 9); line(x0, top + hh, xs[8], top + hh);
+  txt('日', x0 + 6, top + 9, 6.5, ink, 'center');
+  [['上', 1], ['下', 3], ['加　班', 5]].forEach(([t, i]) => txt(t, (xs[i] + xs[i + 2]) / 2, top + 5, 6, ink, 'center'));
+  for (let i = 1; i <= 6; i++) txt(i % 2 ? '上班' : '下班', (xs[i] + xs[i + 1]) / 2, top + 14, 5, ink, 'center');
+  txt('小計', (xs[7] + xs[8]) / 2, top + 9, 4.5, ink, 'center');
+  for (let d = 1; d <= 15; d++) {
+    const y = top + hh + rh * d;
+    if (d < 15) line(x0, y, xs[8], y, d % 5 ? inkL : ink);
+    txt(String(d), x0 + 6, y - rh / 2 + 0.5, 6, ink, 'center');
+  }
+  // footer
+  txt('01型（臺式）', 6, bottom + 8, 6);
+  ['主管', '審核', '會計'].forEach((t, i) => { const x = 82 + i * 21; g.strokeStyle = inkL; g.strokeRect(x + 0.5, bottom + 2.5, 20, 10); txt(t, x + 10, bottom + 7.5, 5, inkL, 'center'); });
+  // pen fill-ins (blue-black, a bit smudged)
+  const pen = 'rgba(30,34,70,0.85)';
+  txt('0347', 26, 27, 9, pen, 'left', '"Courier New",monospace');
+  txt('第三廠', 34, 41, 7, pen);
+  txt('67', 46, 91, 9, pen); txt('12', 90, 91, 9, pen);
+  // creases + wear on top
+  g.fillStyle = 'rgba(255,250,230,0.18)'; g.fillRect(0, 148, W, 1); g.fillStyle = 'rgba(90,60,20,0.18)'; g.fillRect(0, 149, W, 1);
+  g.fillStyle = 'rgba(255,250,230,0.12)'; g.fillRect(74, 0, 1, H);
+  const d = g.getImageData(0, 0, W, H);
+  for (let i = 0; i < d.data.length; i += 4) { const n = (r() - 0.5) * 22; d.data[i] += n; d.data[i + 1] += n; d.data[i + 2] += n * 0.8; }
+  g.putImageData(d, 0, 0);
+  // torn / worn corners
+  g.clearRect(0, 0, 2, 2); g.clearRect(W - 3, 0, 3, 1); g.clearRect(W - 1, 0, 1, 3); g.clearRect(0, H - 2, 2, 2); g.clearRect(W - 2, H - 2, 2, 2);
+  return { c, top, hh, rh, xs };
+})();
 function renderCard(stamp) {
-  $('tcRows').innerHTML = CARD_ROWS.map((r, i) => `<tr><td>${r[0]}</td><td class="${stamp === 'in' && i === 3 ? 'stamp' : ''}">${r[1]}</td><td class="${stamp === 'out' && i === 3 ? 'stamp' : ''}">${r[2]}</td></tr>`).join('');
+  const cv = $('tcCanvas'), g = cv.getContext('2d'), P = cardPaper, r = rng(11);
+  g.clearRect(0, 0, cv.width, cv.height); g.drawImage(P.c, 0, 0);
+  const put = (t, col, d, fresh) => {
+    const y = P.top + P.hh + P.rh * d - P.rh / 2 + 0.5 + (r() - 0.5) * 1.2, x = (P.xs[col] + P.xs[col + 1]) / 2 + (r() - 0.5) * 1.5;
+    g.font = `bold 7px "Courier New",monospace`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = fresh ? 'rgba(78,40,128,0.95)' : `rgba(92,58,128,${0.55 + r() * 0.25})`;
+    g.fillText(t, x, y, 17);   // squeeze to fit the column, like a cramped clock print
+  };
+  for (const [day, [a, b]] of Object.entries(CARD_DAYS)) { if (a) put(a, 1, +day); if (b) put(b, 2, +day); }
+  if (CARD.in) put(CARD.in, 1, 11, stamp === 'in');
+  if (CARD.out) put(CARD.out, 2, 11, stamp === 'out');
+  $('card').dataset.today = `${CARD.in}|${CARD.out}`;
+  if (stamp) { const c = $('card'); c.classList.remove('thunk'); void c.offsetWidth; c.classList.add('thunk'); }
 }
 function punchCard(kind) {
   G.busy = true;
   renderCard(null); $('card').classList.add('show');
   setTimeout(() => {
     sfx.punch();
-    if (kind === 'in') CARD_ROWS[3][1] = '19:00'; else CARD_ROWS[3][2] = '19:00';
+    if (kind === 'in') CARD.in = '19:00'; else CARD.out = '19:00';
     renderCard(kind);
   }, 650);
   setTimeout(() => {
