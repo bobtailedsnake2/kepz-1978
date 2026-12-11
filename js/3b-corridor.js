@@ -134,13 +134,14 @@ for (const bx of [-1.0, 1.0]) corrB.add(box(0.05, 0.45, 0.3), CM.metal, bx, 0.22
 corrB.add(cyl(0.14, 0.11, 0.16, 12), CM.enamel, -2.0, 0.08, CZ1 - 0.35);
 corrB.add(cyl(0.16, 0.16, 0.025, 12), CM.blue, -2.0, 0.17, CZ1 - 0.35);
 corrB.add(cyl(0.2, 0.18, 0.55, 10), CM.blue, 3.1, 0.275, CZ1 - 0.32);
-for (const part of corrB.build()) { bake(part.geo); const m = new THREE.Mesh(part.geo, part.mat); scene.add(m); }
-for (const part of tubeB.build()) scene.add(new THREE.Mesh(part.geo, part.mat));
+const corrGroup = new THREE.Group(); home.add(corrGroup);
+for (const part of corrB.build()) { bake(part.geo); corrGroup.add(new THREE.Mesh(part.geo, part.mat)); }
+for (const part of tubeB.build()) corrGroup.add(new THREE.Mesh(part.geo, part.mat));
 const CORR_MATS = [...Object.values(CM), ...Object.values(CMT).flat()];
 CORR_MATS.forEach(m => { m.userData.base = m.color.clone(); });
 // corridor collision: air walls left & right, south wall, props
-COL.push([-3.9, CZ0 - 0.2, -3.55, CZ1 + 0.3], [3.55, CZ0 - 0.2, 3.9, CZ1 + 0.3], [-4, CZ1, 4, CZ1 + 0.4]);
-colBox(0, CZ1 - 0.24, 2.25, 0.4); colBox(PUNCH.x, CZ0 + 0.13, 0.4, 0.28); colBox(3.1, CZ1 - 0.32, 0.42, 0.42); colBox(-2.0, CZ1 - 0.35, 0.34, 0.34);
+const CORR_COL = [[-3.9, CZ0 - 0.2, -3.55, CZ1 + 0.3], [3.55, CZ0 - 0.2, 3.9, CZ1 + 0.3], [-4, CZ1, 4, CZ1 + 0.4]];
+for (const [cx, cz, w, d] of [[0, CZ1 - 0.24, 2.25, 0.4], [PUNCH.x, CZ0 + 0.13, 0.4, 0.28], [3.1, CZ1 - 0.32, 0.42, 0.42], [-2.0, CZ1 - 0.35, 0.34, 0.34]]) CORR_COL.push([cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2]);
 
 // main door: two leaves hinged at the jambs, swing into the canteen when opened
 const doorL = new THREE.Group(), doorR = new THREE.Group();
@@ -151,7 +152,7 @@ function leafMesh(sx) {
 }
 { const l = leafMesh(1); l.position.x = 0.61; doorL.add(l); const r = leafMesh(-1); r.position.x = -0.61; doorR.add(r); }
 doorL.position.set(-DOOR + 0.07, 0, HALF); doorR.position.set(DOOR - 0.07, 0, HALF);
-scene.add(doorL, doorR);
+home.add(doorL, doorR);
 const DOOR_ST = { open: false, t: 0 };
 const DOOR_OPEN_COL = [[-DOOR - 0.3, HALF - 1.3, -DOOR + 0.12, HALF], [DOOR - 0.12, HALF - 1.3, DOOR + 0.3, HALF]];   // open leaves
 
@@ -161,14 +162,14 @@ const POOL = [];
 for (let i = 0; i < 9; i++) { const l = new THREE.PointLight(0xdcf5ff, 0, 11, 1.1); scene.add(l); POOL.push(l); }
 const AMB_ON = 1.1, AMB_OFF = 0.09, PL_ON = 6.0;
 const pilot = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff2a1a }));
-scene.add(pilot); pilot.visible = false;
-const pilotLight = new THREE.PointLight(0xff3020, 0, 6, 1.2); scene.add(pilotLight);
+home.add(pilot); pilot.visible = false;
+const pilotLight = new THREE.PointLight(0xff3020, 0, 6, 1.2); home.add(pilotLight);
 
 /* ---------- interactables (center chunk only) ---------- */
 const hits = [];
 function hitBox(type, x, y, z, w, h, d, data = {}) {
   const m = new THREE.Mesh(box(w, h, d), M.hit); m.position.set(x, y, z); m.userData = { type, ...data };
-  scene.add(m); hits.push(m); return m;
+  home.add(m); hits.push(m); return m;
 }
 hitBox('trays', -3.78, 1.0, 0, 0.55, 0.35, 0.45);
 PANS.forEach(p => hitBox('food', p.x, 0.97, p.z, 1.0, 0.16, 0.6, { food: p.food }));
@@ -178,7 +179,7 @@ PANELS.forEach((p, i) => hitBox('switch', p.x + Math.sin(p.ry) * 0.05, 1.4, p.z 
 hitBox('slop', SLOP.x, 0.4, SLOP.z, 0.75, 0.8, 0.75);
 hitBox('punch', PUNCH.x, 1.3, CZ0 + 0.16, 0.5, 0.65, 0.4);
 const doorHit = hitBox('door', 0, 1.25, HALF + 0.05, DOOR * 2, DOORH, 0.4);
-LOCKED.forEach(d => hitBox('locked', d.x, 1.25, d.z, d.ry ? 0.4 : DOOR * 2, DOORH, d.ry ? DOOR * 2 : 0.4, { x: d.x, z: d.z }));
+
 
 /* ---------- tray model ---------- */
 const SLOTS = [
@@ -216,15 +217,15 @@ camera.rotation.order = 'YXZ';
 scene.add(camera);
 const HELD_POS = new THREE.Vector3(0.0, -0.27, -0.47);
 function holdTray() { camera.add(tray); tray.position.copy(HELD_POS); tray.rotation.set(0.55, 0, 0); tray.visible = true; }
-function putTrayOnTable() { scene.add(tray); tray.position.set(SEAT.x, 0.76, SEAT.tableZ - 0.18); tray.rotation.set(0, Math.PI, 0); }
-tray.visible = false; scene.add(tray);
+function putTrayOnTable() { home.add(tray); tray.position.set(SEAT.x, 0.76, SEAT.tableZ - 0.18); tray.rotation.set(0, Math.PI, 0); }
+tray.visible = false; home.add(tray);
 
 // ghost tray across (event 3)
 const ghostTray = makeTray();
 addHeap(ghostTray, 0, M.rice, 0.45); addHeap(ghostTray, 1, FOODS[0].mat, 0.3); addHeap(ghostTray, 3, FOODS[5].mat, 0.5); addHeap(ghostTray, 4, FOODS[3].mat, 0.6);
 for (const dx of [-0.02, 0.02]) { const c = new THREE.Mesh(box(0.006, 0.006, 0.24), M.wood); c.position.set(0.25 + dx, 0.03, 0); ghostTray.add(c); }
 ghostTray.position.set(SEAT.x, 0.76, SEAT.tableZ + 0.2); ghostTray.rotation.y = 0.08;
-ghostTray.visible = false; scene.add(ghostTray);
+ghostTray.visible = false; home.add(ghostTray);
 // own name card
 const myCard = new THREE.Mesh(box(0.16, 0.08, 0.01), M.nameCard);
-myCard.position.set(SEAT.x + 0.3, 0.8, SEAT.tableZ - 0.02); myCard.rotation.y = Math.PI; scene.add(myCard);
+myCard.position.set(SEAT.x + 0.3, 0.8, SEAT.tableZ - 0.02); myCard.rotation.y = Math.PI; home.add(myCard);

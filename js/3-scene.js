@@ -7,17 +7,23 @@ const FOG_ON = new THREE.Color(0x0b1417), FOG_OFF = new THREE.Color(0x010203);
 scene.background = FOG_ON.clone();
 scene.fog = new THREE.Fog(FOG_ON.clone(), 3.5, 26);
 
-const OFFSETS = [[0, 0]];   // a single canteen now (no more endless tiling)
-
+// endless rooms: the 3x3 block of identical rooms around the player; the player's local position wraps,
+// while G.cx/G.cz count how far they are from HOME (the one room that connects to the corridor)
+const OFFSETS = [];
+for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) OFFSETS.push([i * CH, j * CH]);
+const BOTTOM = new Set();   // copies in the row south of the player: hidden while in HOME (that's where the corridor is)
 function instantiate(parts, group) {
   const meshes = [];
   for (const [ox, oz] of OFFSETS) for (const p of parts) {
     const m = new THREE.Mesh(p.geo, p.mat);
     m.position.set(ox, 0, oz); m.matrixAutoUpdate = false; m.updateMatrix();
     group.add(m); meshes.push(m);
+    if (oz > 0) BOTTOM.add(m);
   }
   return meshes;
 }
+const home = new THREE.Group(); scene.add(home);
+for (const part of homeB.build()) home.add(new THREE.Mesh(part.geo, part.mat));
 const world = new THREE.Group(); scene.add(world);
 instantiate(staticB.build(), world);
 const foodGroup = new THREE.Group(); world.add(foodGroup);
@@ -30,7 +36,7 @@ const tableItemsGroup = new THREE.Group(); world.add(tableItemsGroup);
 instantiate(tableItemsB.build(), tableItemsGroup);
 function rebuildChairs(mode) {
   const parts = buildChairs(mode);
-  chairMeshes.forEach(m => { chairGroup.remove(m); });
+  chairMeshes.forEach(m => { chairGroup.remove(m); BOTTOM.delete(m); });
   chairMeshes = instantiate(parts, chairGroup);
 }
 
@@ -67,11 +73,11 @@ function makeClock() {
 for (const [ox, oz] of OFFSETS) {
   for (const [x, z] of FANS) {
     const f = makeFan(); f.g.position.set(ox + x, H - 0.4 + 0.02, oz + z);
-    f.blades.rotation.y = R() * 6; world.add(f.g); fanBlades.push(f.blades);
+    f.blades.rotation.y = R() * 6; world.add(f.g); fanBlades.push(f.blades); if (oz > 0) BOTTOM.add(f.g);
   }
   for (const side of ['W', 'E']) {
     const [x, z, ry] = onWall(side, 0, 2.95);
     const c = makeClock(); c.g.position.set(ox + x + (side === 'W' ? 0.02 : -0.02), 2.95, oz + z); c.g.rotation.y = ry;
-    world.add(c.g); secondHands.push(c.sc);
+    world.add(c.g); secondHands.push(c.sc); if (oz > 0) BOTTOM.add(c.g);
   }
 }

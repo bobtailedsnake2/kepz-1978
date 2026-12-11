@@ -53,6 +53,7 @@ const G = {
   bob: 0, stepT: 0, lastSec: -1,
   phase: 'punchIn',      // punchIn, getTray, pickFood, goSeat, eating, cleanup, end2, punchOut, end
   busy: false, chairsUp: false, corrLevel: 1, corrFlickT: 12,
+  cx: 0, cz: 0, leftHome: false,
   holding: false, seated: false, sitT: 0, sitFrom: null,
   dishes: [], rice: false,
   progress: 0, eating: false, chopT: 0,

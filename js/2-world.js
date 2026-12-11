@@ -40,9 +40,8 @@ const staticB = new Builder();
 const foodB = new Builder();      // buffet food (can be emptied)
 const cardsB = new Builder();     // name cards on every table (event)
 
-function wall(axis, fixed, openings, decoSide) {
+function wall(axis, fixed, openings, b = staticB, withCol = true) {
   // axis 'z' : wall runs along z at x = fixed. axis 'x': runs along x at z = fixed
-  const b = staticB;
   const put = (geo, mat, a, y, along, ry = 0) => {
     if (axis === 'z') b.add(geo, mat, a, y, along, ry); else b.add(geo, mat, along, y, a, ry);
   };
@@ -64,7 +63,7 @@ function wall(axis, fixed, openings, decoSide) {
         put(dg, M.frame, fixed, TILE_H, c);
       }
     }
-    if (axis === 'z') colBox(fixed, c, WT, len); else colBox(c, fixed, len, WT);
+    if (withCol) { if (axis === 'z') colBox(fixed, c, WT, len); else colBox(c, fixed, len, WT); }
   };
   openings.sort((p, q) => p.a - q.a);
   let cur = -HALF;
@@ -119,16 +118,20 @@ function wall(axis, fixed, openings, decoSide) {
 
 // --- walls: only West and North per chunk (tiling supplies East/South) ---
 wall('z', -HALF, [{ a: -DOOR, b: DOOR, y0: 0, y1: DOORH }]);
-wall('x', -HALF, [
+const N_OPENINGS = () => [
   { a: -DOOR, b: DOOR, y0: 0, y1: DOORH },
   { a: -11.5, b: -9.5, y0: TILE_H, y1: 2.75, blind: 1, blindN: 12 },
   { a: -6.5, b: -4.5, y0: TILE_H, y1: 2.75 },
   { a: 4.5, b: 6.5, y0: TILE_H, y1: 2.75, blind: -1, blindN: 20 },
   { a: 9.5, b: 11.5, y0: TILE_H, y1: 2.75, blind: 1, blindN: 6 },
-]);
-// single room now: east and south walls (south door opens onto the corridor)
-wall('z', HALF, [{ a: -DOOR, b: DOOR, y0: 0, y1: DOORH }]);
-wall('x', HALF, [{ a: -DOOR, b: DOOR, y0: 0, y1: DOORH }]);
+];
+wall('x', -HALF, N_OPENINGS());
+// collision for east/south (the neighbouring rooms' west/north walls)
+COL.push(...COL.map(b => b.slice()).filter(b => b[0] < -HALF + 0.5 && b[2] < -HALF + 0.5).map(b => [b[0] + CH, b[1], b[2] + CH, b[3]]));
+COL.push(...COL.map(b => b.slice()).filter(b => b[1] < -HALF + 0.5 && b[3] < -HALF + 0.5).map(b => [b[0], b[1] + CH, b[2], b[3] + CH]));
+// the HOME room keeps its own south wall (identical to every north wall); its door opens onto the corridor
+const homeB = new Builder();
+wall('x', HALF, N_OPENINGS(), homeB, false);
 // closed double doors (green painted, small dark windows)
 M.door = lam({ color: 0x56715f });
 const doorLeafParts = (sx) => [
@@ -137,15 +140,6 @@ const doorLeafParts = (sx) => [
   [box(0.03, 0.3, 0.07), M.steel, -sx * 0.5, 1.1, 0],
   [box(1.1, 0.18, 0.058), M.steel, 0, 0.12, 0],
 ];
-const lockedDoorParts = [
-  ...doorLeafParts(1).map(p => { const q = p.slice(); q[2] = (q[2] || 0) - 0.62; return q; }),
-  ...doorLeafParts(-1).map(p => { const q = p.slice(); q[2] = (q[2] || 0) + 0.62; return q; }),
-];
-const LOCKED = [{ x: 0, z: -HALF, ry: 0 }, { x: -HALF, z: 0, ry: Math.PI / 2 }, { x: HALF, z: 0, ry: Math.PI / 2 }];
-LOCKED.forEach(d => {
-  staticB.addModel(lockedDoorParts, d.x, 0, d.z, d.ry);
-  if (d.ry) colBox(d.x, d.z, WT, DOOR * 2); else colBox(d.x, d.z, DOOR * 2, WT);
-});
 const DOOR_COL = [-DOOR, HALF - WT / 2, DOOR, HALF + WT / 2];   // main (south) door while closed
 
 // floor & ceiling

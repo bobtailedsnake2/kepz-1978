@@ -3,9 +3,21 @@
    UPDATE
    ========================================================= */
 const fwd = new THREE.Vector3(), right = new THREE.Vector3();
+const inHome = () => G.cx === 0 && G.cz === 0;
+const inCorr = () => inHome() && G.pos.z > HALF - 0.2;
+function chunkChanged() {
+  const h = inHome();
+  home.position.set(-G.cx * CH, 0, -G.cz * CH);
+  home.visible = Math.abs(G.cx) <= 1 && Math.abs(G.cz) <= 1;
+  corrGroup.visible = h;
+  for (const o of BOTTOM) o.visible = !h;
+  home.updateMatrixWorld(true);
+  if (!h && !G.leftHome && G.started) { G.leftHome = true; setTimeout(() => toast('這間的桌上，沒有 0347 的工號牌。', 4), 600); }
+}
+chunkChanged();
 function collide(p) {
   const lists = [COL, G.chairsUp ? GHOST_COL : CHAIR_COL];
-  if (!DOOR_ST.open) lists.push([DOOR_COL]); else lists.push(DOOR_OPEN_COL);
+  if (inHome()) { lists.push(CORR_COL); if (!DOOR_ST.open) lists.push([DOOR_COL]); else lists.push(DOOR_OPEN_COL); }
   for (let it = 0; it < 2; it++) for (const list of lists) for (const b of list) {
     const cx = Math.max(b[0], Math.min(p.x, b[2])), cz = Math.max(b[1], Math.min(p.z, b[3]));
     const dx = p.x - cx, dz = p.z - cz, d2 = dx * dx + dz * dz;
@@ -43,6 +55,13 @@ function update(dt) {
       G.stepT -= dt * sp; if (G.stepT <= 0) { G.stepT = 1.55; sfx.step(); }
     }
     collide(G.pos);
+    // wrap into the neighbouring room; HOME's south door leads to the corridor instead
+    let moved = false;
+    if (G.pos.x > HALF) { G.pos.x -= CH; G.cx++; moved = true; }
+    else if (G.pos.x < -HALF) { G.pos.x += CH; G.cx--; moved = true; }
+    if (G.pos.z > HALF && !inHome()) { G.pos.z -= CH; G.cz++; moved = true; }
+    else if (G.pos.z < -HALF) { G.pos.z += CH; G.cz--; moved = true; }
+    if (moved) chunkChanged();
   }
   if (!G.seated) {
     camera.position.set(G.pos.x, EYE + Math.sin(G.bob) * 0.03, G.pos.z);
@@ -138,10 +157,10 @@ function update(dt) {
       // nearest wall clock (above W/E doors), panned in stereo
       const px = camera.position.x, pz = camera.position.z;
       let cx = px < 0 ? -HALF : HALF, cz = 0;
-      const pd = Math.hypot(PUNCH.x - px, PUNCH.z - pz), punchNear = Math.pow(Math.max(0, 1 - pd / 7), 1.5);
+      const pd = Math.hypot(PUNCH.x - px, PUNCH.z - pz), punchNear = inHome() ? Math.pow(Math.max(0, 1 - pd / 7), 1.5) : 0;
       // loudness follows distance to the clock wall (W/E walls), audible everywhere
       const wallD = Math.max(0, HALF - Math.abs(px));       // 0 at the wall .. 14 at room centre line
-      let near = pz < HALF ? Math.pow(1 - wallD / HALF, 1.6) : 0;
+      let near = !inCorr() ? Math.pow(1 - wallD / HALF, 1.6) : 0;
       if (punchNear > near) { near = punchNear; cx = PUNCH.x; cz = PUNCH.z; }
       const dx = cx - px, dz = cz - pz, d = Math.hypot(dx, dz) || 1;
       const vol = 0.5 + 1.7 * near;
@@ -151,7 +170,8 @@ function update(dt) {
   }
 
   // pool lights follow nearest fixtures
-  const gx = Math.max(-3.5, Math.min(3.5, Math.round((camera.position.x - 3.5) / 7) * 7 + 3.5)), gz = Math.max(-3.5, Math.min(3.5, Math.round((camera.position.z - 3.5) / 7) * 7 + 3.5));
+  const gx = Math.round((camera.position.x - 3.5) / 7) * 7 + 3.5;
+  let gz = Math.round((camera.position.z - 3.5) / 7) * 7 + 3.5; if (inCorr()) gz = Math.min(gz, 3.5);
   let k = 0;
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
     const l = POOL[k++]; const x = gx + i * 7, z = gz + j * 7;
@@ -230,7 +250,8 @@ function loop(now) {
   renderer.render(scene, camera);
 }
 function POOLsetup() {
-  const gx = Math.max(-3.5, Math.min(3.5, Math.round((camera.position.x - 3.5) / 7) * 7 + 3.5)), gz = Math.max(-3.5, Math.min(3.5, Math.round((camera.position.z - 3.5) / 7) * 7 + 3.5));
+  const gx = Math.round((camera.position.x - 3.5) / 7) * 7 + 3.5;
+  let gz = Math.round((camera.position.z - 3.5) / 7) * 7 + 3.5; if (inCorr()) gz = Math.min(gz, 3.5);
   let k = 0;
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
     const l = POOL[k++]; const x = gx + i * 7, z = gz + j * 7;
@@ -252,6 +273,7 @@ window.__kepz = {
   event(n) { runEvent(n); },
   tts: TTS,
   punch(kind) { punchCard(kind); },
+  room(cx, cz) { G.cx = cx; G.cz = cz; chunkChanged(); },
   openDoor() { openDoor(); DOOR_ST.t = 1; doorL.rotation.y = 1.75; doorR.rotation.y = -1.75; },
   chairs(m) { rebuildChairs(m); G.chairsUp = m === 'up'; tableItemsGroup.visible = m !== 'up'; },
   mobile(m) { setMode(m ? 'mobile' : 'desktop'); },
