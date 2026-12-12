@@ -5,15 +5,15 @@
 const scene2 = new THREE.Scene();
 const D_FOG_ON = new THREE.Color(0x0b1214), D_FOG_OFF = new THREE.Color(0x020304);
 scene2.background = D_FOG_ON.clone();
-scene2.fog = new THREE.Fog(D_FOG_ON.clone(), 2.5, 19);
-const H2 = 2.9, PITCH = 5, ROOM_Z0 = -5.3, COR_Z1 = 2.6, WEST_X = -4.4, EAST_X = 13.4, EXT_ROOMS = 24, STAIR_X = 62.5;
+scene2.fog = new THREE.Fog(D_FOG_ON.clone(), 3, 30);   // long, fading views down the endless corridor
+const H2 = 2.9, PITCH = 5, ROOM_Z0 = -5.3, COR_Z1 = 2.6;
 const xcOf = (n) => (n - 201) * PITCH;            // room 201 at x = 0
 const doorXOf = (n) => xcOf(n) - 1.5;              // door near the left of each room's corridor wall
 const L2 = {
   built: false, phase: 'k202', answered202: false, knocked203: false, open: { 201: true, 202: false, 203: false }, doorT: {},
   lastRoom: null, musicRoom: 203, changed202: false, onBunk: null, holding: false, level: 1, flickT: 0, ended: false,
   radioOn: { 202: true, 203: true }, entered203: false, note: null, extension: false, stepT: 0, nextStrum: 0, step: 0,
-  dribbleT: 0, dripT: 3, doorSlamT: 20, blipT: 14,
+  dribbleT: 0, doorSlamT: 20, blipT: 14, mod: 0, pickMod: 0, stairMod: 4,
 };
 const COL2 = [], hits2 = [];
 const col2 = (cx, cz, w, d, list = COL2) => list.push([cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2]);
@@ -104,7 +104,7 @@ const DM = {
 };
 
 /* ---------- geometry builders ---------- */
-const d2B = new Builder(), extB = new Builder(), endB = new Builder(), var202A = new Builder(), var202B = new Builder();
+const d2B = new Builder(), var202A = new Builder(), var202B = new Builder();
 const FIXT2 = [];   // ceiling light positions
 function wallBox(b, x0, z0, x1, z1, y0 = 0, y1 = H2, colList = COL2) {
   const w = Math.max(Math.abs(x1 - x0), 0.2), d = Math.max(Math.abs(z1 - z0), 0.2), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, h = y1 - y0;
@@ -210,126 +210,112 @@ function room(b, n, names, seed, opts = {}) {
   return xc;
 }
 
+// the corridor is one module (rooms 201–203, 15 m) repeated forever in both directions;
+// the player's x wraps inside one module while L2.mod counts modules walked
+const MOD = 15, MOD_X0 = -2.5, COPIES = [-3, -2, -1, 0, 1, 2, 3], STAIR_LOCAL = -1.0;
 function buildLevel2() {
   if (L2.built) return; L2.built = true;
-  // corridor
-  d2B.add(plane(EAST_X - WEST_X, COR_Z1, 1.4), DM.floor, (WEST_X + EAST_X) / 2, 0.001, COR_Z1 / 2, 0, -Math.PI / 2);
-  d2B.add(plane(EAST_X - WEST_X, COR_Z1, 3), DM.ceil, (WEST_X + EAST_X) / 2, H2, COR_Z1 / 2, 0, Math.PI / 2);
-  wallBox(d2B, WEST_X - 0.1, -0.1, WEST_X + 0.1, COR_Z1 + 0.1);                          // west end wall
-  d2B.add(box(0.9, 2.1, 0.05), DM.door, WEST_X + 0.12, 1.05, COR_Z1 / 2, Math.PI / 2);   // washroom door (locked)
-  d2B.add(plane(0.5, 0.25), DM.washSign, WEST_X + 0.13, 2.35, COR_Z1 / 2, Math.PI / 2);
-  wallBox(d2B, WEST_X, COR_Z1 - 0.1, EAST_X, COR_Z1 + 0.1);                              // south wall
-  // north corridor wall with the doors of 201–203
-  let x = WEST_X;
+  const X0 = MOD_X0, X1 = MOD_X0 + MOD;
+  d2B.add(plane(MOD, COR_Z1, 1.4), DM.floor, (X0 + X1) / 2, 0.001, COR_Z1 / 2, 0, -Math.PI / 2);
+  d2B.add(plane(MOD, COR_Z1, 3), DM.ceil, (X0 + X1) / 2, H2, COR_Z1 / 2, 0, Math.PI / 2);
+  wallBox(d2B, X0, COR_Z1 - 0.1, X1, COR_Z1 + 0.1);                                      // south wall
+  let x = X0;
   for (const n of [201, 202, 203]) {
     const dx = doorXOf(n);
     wallBox(d2B, x, -0.1, dx - 0.45, 0.1); wallBox(d2B, dx - 0.45, -0.1, dx + 0.45, 0.1, 2.1, H2, null);
-    d2B.add(plane(0.34, 0.17), lam({ map: numberTex(n) }), dx, 2.32, 0.105);
-    for (const s of [-1, 1]) d2B.add(box(0.06, 2.1, 0.24), DM.doorFrame, dx + s * 0.48, 1.05, 0);
-    // shoe rack outside the door
-    d2B.add(box(0.8, 0.5, 0.3), DM.wood, dx + 1.0, 0.25, 0.27);
+    for (const s2 of [-1, 1]) d2B.add(box(0.06, 2.1, 0.24), DM.doorFrame, dx + s2 * 0.48, 1.05, 0);
+    d2B.add(box(0.8, 0.5, 0.3), DM.wood, dx + 1.0, 0.25, 0.27);                              // shoe rack
     const rr = rng(n);
     for (let i = 0; i < 6; i++) { if (n === 202 && i === 4) continue; d2B.add(box(0.11, 0.07, 0.24), DM.cloth[(rr() * 7) | 0], dx + 0.7 + (i % 3) * 0.22, 0.12 + Math.floor(i / 3) * 0.25 + 0.04, 0.27); }
     col2(dx + 1.0, 0.27, 0.84, 0.34);
+    d2B.add(plane(0.34, 0.17), DM.lockSign, dx + 1.0, 1.55, 0.11);
     x = dx + 0.45;
   }
-  wallBox(d2B, x, -0.1, EAST_X, 0.1);
-  // corridor dressing: roll-call board, slogans, extinguisher
+  wallBox(d2B, x, -0.1, X1, 0.1);
+  // corridor dressing (repeats with every module)
   d2B.add(box(1.3, 0.9, 0.03), DM.doorFrame, 1.2, 1.6, COR_Z1 - 0.12);
   d2B.add(plane(1.2, 0.8, 0.5), DM.cork, 1.2, 1.6, COR_Z1 - 0.14, Math.PI);
   d2B.add(plane(0.36, 0.45), DM.roll, 1.4, 1.62, COR_Z1 - 0.145, Math.PI);
   d2B.add(plane(0.3, 0.38), M.notice, 0.9, 1.6, COR_Z1 - 0.145, Math.PI);
   d2B.add(plane(0.84, 0.42), DM.safety, 4.6, 1.75, COR_Z1 - 0.12, Math.PI);
   d2B.add(plane(0.84, 0.42), DM.curfew, 9.4, 1.75, COR_Z1 - 0.12, Math.PI);
-  d2B.add(plane(0.84, 0.42), DM.safety, -2.6, 1.75, COR_Z1 - 0.12, Math.PI);
+  d2B.add(plane(0.84, 0.42), DM.safety, 11.7, 1.75, COR_Z1 - 0.12, Math.PI);
   d2B.add(cyl(0.08, 0.08, 0.5, 10), M.red, 7.0, 0.75, COR_Z1 - 0.2);
-  // lock-up signs taped beside the doors
-  for (const n of [201, 202, 203]) d2B.add(plane(0.34, 0.17), DM.lockSign, doorXOf(n) + 1.0, 1.55, 0.11);
-  for (let i = 0; i < 4; i++) fixture(d2B, -2.5 + i * 5, COR_Z1 / 2);
+  for (const fx of [0, 5, 10]) fixture(d2B, fx, COR_Z1 / 2);
   // rooms
-  room(d2B, 201, ['秀琴', '0347', '春美', '玉珠'], 201, { leftWall: true });
+  room(d2B, 201, ['秀琴', '0347', '春美', '玉珠'], 201, {});
   room(d2B, 202, ['美心', '麗卿', '淑芬', '月娥'], 202, { chairB: var202A, clothB: var202A });
   room(d2B, 203, ['莉華', '碧霞', '素貞', '阿蘭'], 202, {});      // same seed: 203 is laid out exactly like 202
-  // 202 after it changes: chairs turned to face the door, the folded clothes spread out
   { const xc = xcOf(202), rr = rng(9); chair(var202B, xc - 0.4, ROOM_Z0 + 1.2, Math.atan2(doorXOf(202) - (xc - 0.4), 0 - (ROOM_Z0 + 1.2))); chair(var202B, xc + 0.5, ROOM_Z0 + 1.25, Math.atan2(doorXOf(202) - (xc + 0.5), 0 - (ROOM_Z0 + 1.25))); spreadClothes(var202B, xc - 0.05, ROOM_Z0 + 0.42, rr); }
-  // the empty basketball net hanging from 202's bunk post
-  d2B.add(box(0.2, 0.32, 0.2), DM.net, xcOf(202) - 1.42, 1.2, -3.2);
-  // act-1 east end wall with a frosted window (removed when the corridor stretches)
-  wallBox(endB, EAST_X - 0.1, -0.1, EAST_X + 0.1, COR_Z1 + 0.1, 0, H2, END_COL);
-  endB.add(plane(1.0, 0.8), DM.frosted, EAST_X - 0.11, 1.8, COR_Z1 / 2, -Math.PI / 2);
-  // the stretched corridor: 204, 205, … (all doors ajar)
-  const EX1 = xcOf(203 + EXT_ROOMS) + 2.6;
-  extB.add(plane(EX1 - EAST_X, COR_Z1, 1.4), DM.floor, (EAST_X + EX1) / 2, 0.001, COR_Z1 / 2, 0, -Math.PI / 2);
-  extB.add(plane(EX1 - EAST_X, COR_Z1, 3), DM.ceil, (EAST_X + EX1) / 2, H2, COR_Z1 / 2, 0, Math.PI / 2);
-  wallBox(extB, EAST_X, COR_Z1 - 0.1, STAIR_X - 0.6, COR_Z1 + 0.1); wallBox(extB, STAIR_X + 0.6, COR_Z1 - 0.1, EX1, COR_Z1 + 0.1);
-  wallBox(extB, STAIR_X - 0.6, COR_Z1 - 0.1, STAIR_X + 0.6, COR_Z1 + 0.1, 2.2, H2, null);
-  extB.add(box(1.1, 2.2, 0.05), DM.door, STAIR_X, 1.1, COR_Z1 - 0.06);
-  extB.add(box(0.05, 0.3, 0.07), M.steel, STAIR_X + 0.38, 1.05, COR_Z1 - 0.1);
-  extB.add(plane(0.84, 0.42), DM.stairSign, STAIR_X, 2.5, COR_Z1 - 0.12, Math.PI);
-  col2(STAIR_X, COR_Z1 + 0.05, 1.2, 0.2);
-  wallBox(extB, EX1 - 0.1, -0.1, EX1 + 0.1, COR_Z1 + 0.1);
-  x = EAST_X;
-  for (let k = 0; k < EXT_ROOMS; k++) {
-    const n = 204 + k, dx = doorXOf(n);
-    wallBox(extB, x, -0.1, dx - 0.45, 0.1); wallBox(extB, dx - 0.45, -0.1, dx + 0.45, 0.1, 2.1, H2, null);
-    extB.add(plane(0.34, 0.17), lam({ map: numberTex(n) }), dx, 2.32, 0.105);
-    extB.add(plane(0.34, 0.17), DM.lockSign, dx + 1.0, 1.55, 0.11);
-    for (const s of [-1, 1]) extB.add(box(0.06, 2.1, 0.24), DM.doorFrame, dx + s * 0.48, 1.05, 0);
-    extB.add(box(0.86, 2.06, 0.04), DM.door, dx - 0.43 + Math.cos(1.2) * 0.43, 1.03, -Math.sin(1.2) * 0.43 - 0.02, 1.2);   // door left ajar
-    if (k % 2 === 0) fixture(extB, dx + 2.5, COR_Z1 / 2);
-    room(extB, n, ['美心', '莉華', '0347', '　'], 300 + k, { leftWall: k === 0 && false });
-    x = dx + 0.45;
-  }
-  wallBox(extB, x, -0.1, EX1, 0.1);
-  // scene assembly
-  const addParts = (bld, parent) => { for (const p of bld.build()) parent.add(new THREE.Mesh(p.geo, p.mat)); };
-  addParts(d2B, scene2);
-  L2.endG = new THREE.Group(); addParts(endB, L2.endG); scene2.add(L2.endG);
-  L2.extG = new THREE.Group(); addParts(extB, L2.extG); L2.extG.visible = false; scene2.add(L2.extG);
-  L2.varA = new THREE.Group(); addParts(var202A, L2.varA); scene2.add(L2.varA);
-  L2.varB = new THREE.Group(); addParts(var202B, L2.varB); L2.varB.visible = false; scene2.add(L2.varB);
-  // doors of 201–203 (hinged groups)
-  L2.doors = {};
-  for (const n of [201, 202, 203]) {
-    const g = new THREE.Group(), leaf = new THREE.Mesh(box(0.86, 2.06, 0.04), DM.door);
-    leaf.position.set(0.43, 1.03, 0); g.add(leaf);
-    const knob = new THREE.Mesh(box(0.05, 0.05, 0.08), M.steel); knob.position.set(0.76, 1.0, 0.03); g.add(knob);
-    g.position.set(doorXOf(n) - 0.43, 0, 0); scene2.add(g); L2.doors[n] = g; L2.doorT[n] = L2.open[n] ? 1 : 0;
-    DOOR_COL2[n] = [doorXOf(n) - 0.45, -0.1, doorXOf(n) + 0.45, 0.1];
-  }
-  // the basketball on your upper bunk in 201
-  L2.ball = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 8), DM.ball);
-  L2.ball.position.set(xcOf(201) - 1.75, 1.72, -4.8); scene2.add(L2.ball);
-  // steam over 美心's cup in 203
+  d2B.add(box(0.2, 0.32, 0.2), DM.net, xcOf(202) - 1.42, 1.2, -3.2);                           // empty ball net
   L2.cup203 = new THREE.Vector3(xcOf(203) + 0.25, 0.83, ROOM_Z0 + 0.45);
-  { const c = new THREE.Mesh(cyl(0.04, 0.035, 0.09, 10), DM.white); c.position.copy(L2.cup203); scene2.add(c); }
-  { const c = new THREE.Mesh(cyl(0.04, 0.035, 0.09, 10), DM.white); c.position.set(xcOf(202) + 0.25, 0.83, ROOM_Z0 + 0.45); scene2.add(c); L2.cup202 = c; }
+  const cup202 = new THREE.Vector3(xcOf(202) + 0.25, 0.83, ROOM_Z0 + 0.45);
+  for (const c of [cup202, L2.cup203]) d2B.add(cyl(0.04, 0.035, 0.09, 10), DM.white, c.x, c.y, c.z);
+  // collision repeats too
+  const base = COL2.slice(); COL2.push(...base.map(b => [b[0] - MOD, b[1], b[2] - MOD, b[3]]), ...base.map(b => [b[0] + MOD, b[1], b[2] + MOD, b[3]]));
+  // build every copy of the module
+  const parts = d2B.build(), pA = var202A.build(), pB = var202B.build();
+  const ballGeo = new THREE.SphereGeometry(0.12, 12, 8), leafGeo = box(0.86, 2.06, 0.04), knobGeo = box(0.05, 0.05, 0.08), noteGeo = plane(0.16, 0.11);
+  L2.ballPos = new THREE.Vector3(xcOf(201) - 1.75, 1.72, -4.8);
+  L2.notePos = new THREE.Vector3(xcOf(203) - 1.9, 0.62, -5.0);
+  L2.copies = COPIES.map(k => {
+    const off = k * MOD, c = { k, plates: {}, doors: {} };
+    for (const p of parts) { const m = new THREE.Mesh(p.geo, p.mat); m.position.x = off; m.matrixAutoUpdate = false; m.updateMatrix(); scene2.add(m); }
+    c.varA = new THREE.Group(); c.varB = new THREE.Group(); c.varB.visible = false; c.varA.position.x = c.varB.position.x = off;
+    for (const p of pA) c.varA.add(new THREE.Mesh(p.geo, p.mat)); for (const p of pB) c.varB.add(new THREE.Mesh(p.geo, p.mat));
+    scene2.add(c.varA, c.varB);
+    for (const n of [201, 202, 203]) {
+      const pl = new THREE.Mesh(plane(0.34, 0.17), lam({ map: numberTex(n) })); pl.userData.n = n; pl.position.set(doorXOf(n) + off, 2.32, 0.105); scene2.add(pl); c.plates[n] = pl;
+      const g = new THREE.Group(), leaf = new THREE.Mesh(leafGeo, DM.door); leaf.position.set(0.43, 1.03, 0); g.add(leaf);
+      const knob = new THREE.Mesh(knobGeo, M.steel); knob.position.set(0.76, 1.0, 0.03); g.add(knob);
+      g.position.set(doorXOf(n) - 0.43 + off, 0, 0); scene2.add(g); c.doors[n] = g;
+    }
+    c.ball = new THREE.Mesh(ballGeo, DM.ball); c.ball.position.copy(L2.ballPos); c.ball.position.x += off; scene2.add(c.ball);
+    c.note = new THREE.Mesh(noteGeo, DM.white); c.note.position.copy(L2.notePos); c.note.position.x += off; c.note.rotation.set(-Math.PI / 2, 0, 0.3); scene2.add(c.note);
+    return c;
+  });
+  for (const n of [201, 202, 203]) { L2.doorT[n] = L2.open[n] ? 1 : 0; DOOR_COL2[n] = [doorXOf(n) - 0.45, -0.1, doorXOf(n) + 0.45, 0.1]; }
+  L2.heldBall = new THREE.Mesh(ballGeo, DM.ball); L2.heldBall.position.set(0.22, -0.2, -0.5); L2.heldBall.visible = false; camera.add(L2.heldBall);
+  // the stairwell door (appears once you have the ball, a few modules further east)
+  L2.stairG = new THREE.Group();
+  { const d = new THREE.Mesh(box(1.1, 2.2, 0.05), DM.door); d.position.set(0, 1.1, COR_Z1 - 0.15); L2.stairG.add(d);
+    const h = new THREE.Mesh(box(0.05, 0.3, 0.07), M.steel); h.position.set(0.38, 1.05, COR_Z1 - 0.19); L2.stairG.add(h);
+    for (const s2 of [-1, 1]) { const f = new THREE.Mesh(box(0.07, 2.25, 0.12), DM.doorFrame); f.position.set(s2 * 0.6, 1.12, COR_Z1 - 0.14); L2.stairG.add(f); }
+    const sg = new THREE.Mesh(plane(0.84, 0.42), DM.stairSign); sg.position.set(0, 2.5, COR_Z1 - 0.12); sg.rotation.y = Math.PI; L2.stairG.add(sg); }
+  L2.stairG.visible = false; scene2.add(L2.stairG);
+  // steam over 美心's cup in 203
   L2.steam = [];
   const steamMat = new THREE.MeshBasicMaterial({ color: 0xeeeeee, transparent: true, opacity: 0.18, depthWrite: false });
-  for (let i = 0; i < 3; i++) { const s = new THREE.Mesh(plane(0.07, 0.12), steamMat.clone()); s.userData.t = i / 3; scene2.add(s); L2.steam.push(s); }
+  for (let i = 0; i < 3; i++) { const sm = new THREE.Mesh(plane(0.07, 0.12), steamMat.clone()); sm.userData.t = i / 3; scene2.add(sm); L2.steam.push(sm); }
   // lights
   L2.amb = new THREE.AmbientLight(0x9cc3cc, 0.45); scene2.add(L2.amb);
   L2.pool = []; for (let i = 0; i < 7; i++) { const l = new THREE.PointLight(0xdcf5ff, 0, 7.5, 1.2); scene2.add(l); L2.pool.push(l); }
-  // interactables
-  const hit = (type, x, y, z, w, h, d, data = {}) => { const m = new THREE.Mesh(box(w, h, d), M.hit); m.position.set(x, y, z); m.userData = { type, ...data }; scene2.add(m); hits2.push(m); return m; };
+  // interactables (only in the module you are in — every module is the same, so progress is shared)
+  const hit = (type, hx, y, z, w, h, d, data = {}) => { const m = new THREE.Mesh(box(w, h, d), M.hit); m.position.set(hx, y, z); m.userData = { type, ...data }; scene2.add(m); hits2.push(m); return m; };
   for (const n of [202, 203]) hit('door', doorXOf(n), 1.05, 0.1, 0.9, 2.1, 0.3, { n });
-  hit('washroom', WEST_X + 0.15, 1.05, COR_Z1 / 2, 0.3, 2.1, 0.9);
   hit('roll', 1.2, 1.6, COR_Z1 - 0.2, 1.2, 0.8, 0.2);
   for (const n of [201, 202, 203]) {
     const xc = xcOf(n);
-    for (const s of [-1, 1]) hit('ladder', xc + s * 1.9, 0.9, -3.2, 0.5, 1.8, 0.3, { n, bx: xc + s * 1.9 });
+    for (const s2 of [-1, 1]) hit('ladder', xc + s2 * 1.9, 0.9, -3.2, 0.5, 1.8, 0.3, { n, bx: xc + s2 * 1.9 });
     hit('radio', xc - 0.38, 0.86, ROOM_Z0 + 0.32, 0.36, 0.22, 0.2, { n });
     hit('locker', xc + 0.35, 0.9, -0.62, 0.5, 1.8, 0.1, { n });
   }
-  hit('cup', L2.cup202.position.x, 0.86, L2.cup202.position.z, 0.2, 0.2, 0.2, { n: 202 });
+  hit('cup', cup202.x, 0.86, cup202.z, 0.2, 0.2, 0.2, { n: 202 });
   hit('cup', L2.cup203.x, 0.86, L2.cup203.z, 0.2, 0.2, 0.2, { n: 203 });
   hit('net', xcOf(202) - 1.42, 1.2, -3.2, 0.3, 0.4, 0.3);
-  hit('note203', xcOf(203) - 1.9, 0.62, -5.0, 0.6, 0.2, 0.4);
+  hit('note203', L2.notePos.x, 0.62, L2.notePos.z, 0.6, 0.2, 0.4);
   hit('letter', xcOf(201) + 0.1, 0.82, ROOM_Z0 + 0.32, 0.3, 0.12, 0.3);
-  L2.ballHit = hit('ball', L2.ball.position.x, L2.ball.position.y, L2.ball.position.z, 0.34, 0.34, 0.34);
-  hit('stairs', STAIR_X, 1.1, COR_Z1 - 0.2, 1.1, 2.2, 0.3);
-  // a folded note on 莉華's pillow (203, lower-left bed)
-  { const nm = new THREE.Mesh(plane(0.16, 0.11), DM.white); nm.position.set(xcOf(203) - 1.9, 0.62, -5.0); nm.rotation.set(-Math.PI / 2, 0, 0.3); scene2.add(nm); L2.noteMesh = nm; }
+  L2.ballHit = hit('ball', L2.ballPos.x, L2.ballPos.y, L2.ballPos.z, 0.34, 0.34, 0.34);
+  L2.stairHit = hit('stairs', 0, -50, COR_Z1 - 0.2, 1.1, 2.2, 0.3);
+}
+function setVar202(changed) { for (const c of L2.copies) { c.varA.visible = !changed; c.varB.visible = changed; } }
+function setDoorRot(n, r) { for (const c of L2.copies) c.doors[n].rotation.y = r; }
+// room numbers: 201–203 everywhere… until you take the ball, then they keep counting
+function updatePlates() {
+  for (const c of L2.copies) for (const [i, n0] of [201, 202, 203].entries()) {
+    const n = L2.phase === 'stairs' ? 201 + 3 * (L2.mod - (L2.pickMod || 0) + c.k) + i : n0, pl = c.plates[n0];
+    if (pl.userData.n !== n) { pl.userData.n = n; pl.material.map = numberTex(Math.max(1, n)); pl.material.needsUpdate = true; }
+  }
 }
 
 /* ---------- notes (pixelated handwriting on paper) ---------- */
@@ -364,7 +350,7 @@ function buildStrums() {
     fs.forEach((f, si) => {   // Karplus–Strong plucked strings, strummed 14 ms apart
       const N = Math.round(sr / f), y = new Float32Array(len), off = Math.floor(si * 0.014 * sr);
       for (let i = 0; i < N; i++) y[i] = Math.random() * 2 - 1;
-      for (let i = N; i < len; i++) y[i] = 0.4985 * (y[i - N] + y[i - N - 1]);
+      for (let i = N; i < len; i++) y[i] = 0.4985 * (y[i - N] + (i > N ? y[i - N - 1] : 0));   // (reading y[-1] gave NaN and silenced the whole mix)
       for (let i = 0; i + off < len; i++) d[i + off] += y[i] * 0.16;
     });
     out[name] = buf;
@@ -437,7 +423,7 @@ function startLevel2(cp) {
   scene2.add(camera);
   if (tray.parent === camera) camera.remove(tray);
   ui.eat.style.display = 'none';
-  setGain(S.hum, 0.35, 0.3); setGain(S.crowd, 0, 0.1);
+  setGain(S.hum, 0.45, 0.3); setGain(S.crowd, 0, 0.1);   // the same fluorescent hum as the canteen
   initL2Audio();
   G.pos.set(xcOf(201) - 1.5 + 0.6, 0, 1.3); G.yaw = -Math.PI / 2; G.pitch = 0; G.vx = G.vz = 0;
   L2.phase = 'k202'; setObjective('去 202 找美心<small>她們說好吃完飯一起去打籃球</small>');
@@ -447,19 +433,20 @@ function startLevel2(cp) {
     G.pos.set(doorXOf(202) + 1.2, 0, 1.3);
   }
   if (cp === 'l2-stairs') {
-    L2.open[203] = true; L2.doorT[203] = 1; L2.entered203 = true; L2.changed202 = true; L2.varA.visible = false; L2.varB.visible = true;
+    L2.open[203] = true; L2.doorT[203] = 1; L2.entered203 = true; L2.changed202 = true; setVar202(true);
     G.pos.set(doorXOf(201) + 0.3, 0, 1.0);
     takeBall(true);
   }
-  for (const n of [201, 202, 203]) L2.doors[n].rotation.y = L2.doorT[n] * 1.6;
+  for (const n of [201, 202, 203]) setDoorRot(n, L2.doorT[n] * 1.6);
+  updatePlates();
   for (const n of [202, 203]) if (L2.open[n]) { const i = hits2.findIndex(h => h.userData.type === 'door' && h.userData.n === n); if (i >= 0) hits2.splice(i, 1); }
   setTimeout(() => toast('看著東西按 E（手機按「互動」）。梯子可以爬上上舖。', 4), 1200);
 }
 function takeBall(silent) {
   L2.phase = 'stairs'; L2.holding = true;
-  L2.ball.parent && L2.ball.parent.remove(L2.ball); camera.add(L2.ball); L2.ball.position.set(0.22, -0.2, -0.5);
+  for (const c of L2.copies) c.ball.visible = false; L2.heldBall.visible = true;
   { const i = hits2.indexOf(L2.ballHit); if (i >= 0) hits2.splice(i, 1); }
-  L2.extension = true; L2.extG.visible = true; L2.endG.visible = false; END_COL.length = 0;
+  L2.extension = true; L2.pickMod = L2.mod; L2.stairMod = L2.mod + 4; updatePlates();
   if (L2.audio) setGain(L2.audio.bus, 0, 0.02);
   if (!silent) { L2.flickT = 1.8; noiseHit({ type: 'lowpass', f: 300, peak: 0.4, dec: 0.3 }); }
   setObjective('跟著球聲，找到樓梯間<small>她們好像已經在籃球場了</small>');
@@ -475,7 +462,6 @@ function label2(h) {
       if (n === 202) return L2.answered202 ? '開門' : '敲門（202）';
       if (n === 203) return L2.phase === 'k202' || L2.phase === 's202' ? '203（莉華的寢室）' : (L2.knocked203 ? '開門（門沒鎖）' : '敲門（203）');
       return null;
-    case 'washroom': return '盥洗室';
     case 'roll': return '晚間點名表';
     case 'ladder': return L2.onBunk ? null : '爬上上舖';
     case 'radio': return L2.radioOn[n] ? '關掉收音機' : '收音機';
@@ -508,8 +494,7 @@ function interact2() {
       if (!L2.knocked203) { sfx2.knock(); G.busy = true; setTimeout(() => { toast('沒有人回應。', 2.5); L2.knocked203 = true; G.busy = false; }, 1800); }
       else { openDoor2(203); L2.phase = 's203'; setObjective('莉華也不在<small>看看房間裡</small>'); }
     }
-  } else if (u.type === 'washroom') { sfx.rattle(); toast('盥洗室的門從裡面鎖著。裡面有水聲。', 3); }
-  else if (u.type === 'roll') {
+  } else if (u.type === 'roll') {
     showNote(['晚間點名表', '201　秀琴 ✓　春美 ✓　玉珠 ✓　0347 未歸', '202　麗卿 ✓　淑芬 ✓　月娥 ✓　美心 未歸', '203　碧霞 ✓　素貞 ✓　阿蘭 ✓　莉華 未歸', '', '　　　　22:00 熄燈　舍監查房'], null);
   } else if (u.type === 'ladder') { climbUp(u.bx, n); }
   else if (u.type === 'radio') {
@@ -525,7 +510,7 @@ function interact2() {
     else toast('茶已經涼了。', 2);
   } else if (u.type === 'net') toast('掛籃球的網袋，空的。', 2.5);
   else if (u.type === 'note203' && L2.phase === 's203') {
-    L2.noteMesh.visible = false;
+    for (const c of L2.copies) c.note.visible = false;
     showNote(['球在妳床上。'], null, () => {
       setTimeout(() => toast('……這筆跡，好像是妳自己的。', 3.5), 400);
       L2.phase = 'g201'; setObjective('回 201，看看妳的床<small>左邊上舖，名條寫著 0347</small>');
@@ -594,6 +579,8 @@ function update2(dt) {
     const spd = Math.hypot(G.vx, G.vz); G.spd = spd;
     if (spd > 0.02) { G.pos.x += G.vx * dt; G.pos.z += G.vz * dt; G.bob += dt * spd * 2.6; G.stepT -= dt * spd; if (G.stepT <= 0) { G.stepT = 1.5; sfx.step(); } }
     collide2(G.pos);
+    if (G.pos.x >= MOD_X0 + MOD) { G.pos.x -= MOD; L2.mod++; updatePlates(); }
+    else if (G.pos.x < MOD_X0) { G.pos.x += MOD; L2.mod--; updatePlates(); }
     camera.position.set(G.pos.x, EYE + Math.sin(G.bob) * 0.03 * CFG.bob, G.pos.z);
   } else { G.vx = G.vz = G.spd = 0; }
   if (L2.onBunk) {
@@ -604,13 +591,15 @@ function update2(dt) {
   // --- doors ---
   for (const n of [201, 202, 203]) {
     const tgt = L2.open[n] ? 1 : 0;
-    if (L2.doorT[n] !== tgt) { L2.doorT[n] += Math.sign(tgt - L2.doorT[n]) * dt / 1.4; L2.doorT[n] = Math.max(0, Math.min(1, L2.doorT[n])); const e = 1 - Math.pow(1 - L2.doorT[n], 3); L2.doors[n].rotation.y = e * 1.6; }
+    if (L2.doorT[n] !== tgt) { L2.doorT[n] += Math.sign(tgt - L2.doorT[n]) * dt / 1.4; L2.doorT[n] = Math.max(0, Math.min(1, L2.doorT[n])); const e = 1 - Math.pow(1 - L2.doorT[n], 3); setDoorRot(n, e * 1.6); }
   }
   // --- where the player is: story triggers ---
   const rNow = roomOf(camera.position.x, camera.position.z);
   if (rNow !== L2.curRoom) { if (L2.curRoom) L2.lastRoom = L2.curRoom; L2.curRoom = rNow; }
   if (rNow === 203 && L2.phase === 's203' && !L2.entered203) { L2.entered203 = true; }
-  if (L2.entered203 && !L2.changed202 && rNow !== 202) { L2.changed202 = true; L2.varA.visible = false; L2.varB.visible = true; L2.radioOn[202] = true; }
+  if (L2.entered203 && !L2.changed202 && rNow !== 202) { L2.changed202 = true; setVar202(true); L2.radioOn[202] = true; }
+  // stairwell door: fixed at an absolute module, shown when it is within sight
+  if (L2.extension) { const dm = L2.stairMod - L2.mod, sx = STAIR_LOCAL + dm * MOD; L2.stairX = sx; L2.stairG.visible = Math.abs(dm) <= 3; L2.stairG.position.x = sx; L2.stairHit.position.set(sx, Math.abs(dm) <= 1 ? 1.1 : -50, COR_Z1 - 0.2); L2.stairHit.updateMatrixWorld(); }
   // the singing is always in the room next to you (or the one you just left)
   if (!L2.extension) {
     let mr = 203;
@@ -627,7 +616,8 @@ function update2(dt) {
   scene2.fog.color.copy(D_FOG_OFF).lerp(D_FOG_ON, lv); scene2.background.copy(scene2.fog.color);
   {
     const cx = camera.position.x, cz = camera.position.z;
-    const near = FIXT2.filter(([x]) => Math.abs(x - cx) < 14 && (L2.extension || x < EAST_X)).map(f => [f, Math.hypot(f[0] - cx, f[1] - cz)]).sort((a, b) => a[1] - b[1]);
+    const cand = []; for (const f of FIXT2) for (const o of [-MOD, 0, MOD]) cand.push([f[0] + o, f[1]]);
+    const near = cand.map(f => [f, Math.hypot(f[0] - cx, f[1] - cz)]).sort((a, b) => a[1] - b[1]);
     L2.pool.forEach((l, i) => {
       const f = near[i]; if (!f) { l.intensity = 0; return; }
       l.position.set(f[0][0], H2 - 0.2, f[0][1]); l.intensity = 2.5 * lv * Math.max(0, Math.min(1, (9 - f[1]) / 3));
@@ -639,7 +629,7 @@ function update2(dt) {
     s.position.set(L2.cup203.x + Math.sin(t * 6 + s.id) * 0.02, L2.cup203.y + 0.06 + t * 0.3, L2.cup203.z); s.lookAt(camera.position);
     s.material.opacity = 0.2 * Math.sin(t * Math.PI); s.visible = L2.phase !== 'k202' && L2.phase !== 's202';
   }
-  if (L2.holding) L2.ball.position.y = -0.2 + Math.sin(L2.t * 2) * 0.005;
+  if (L2.holding) L2.heldBall.position.y = -0.2 + Math.sin(L2.t * 2) * 0.005;
   // --- audio ---
   if (S.ctx && L2.audio) {
     const A = L2.audio;
@@ -650,18 +640,19 @@ function update2(dt) {
       if (A.pan.pan) A.pan.pan.setTargetAtTime(sp.pan * 0.8, S.ctx.currentTime, 0.1);
       setGain(A.bus, Math.min(0.9, 0.12 + sp.vol * 1.1), 0.25);
     } else setGain(A.bus, 0, 0.05);
-    const rad = rNow && L2.radioOn[rNow] && (rNow === 202 || rNow === 203) ? 0.05 : 0;
+    // radios in 202 / 203: loud in the room, faint through the open door
+    let rad = 0;
+    for (const n of [202, 203]) if (L2.radioOn[n] && (L2.open[n] || rNow === n)) { const sp = spatial(xcOf(n) - 0.38, ROOM_Z0 + 0.3); rad = Math.max(rad, (rNow === n ? 0.55 : 0.18) * Math.min(1, sp.vol * 2.2)); }
     setGain(A.radio, rad, 0.2);
     // ball bouncing somewhere past the stairwell door
     if (L2.extension && !L2.ended) {
       L2.dribbleT -= dt;
-      if (L2.dribbleT <= 0) { L2.dribbleT = 0.62 + (Math.random() < 0.15 ? 0.6 : 0); const sp = spatial(STAIR_X, COR_Z1 + 2.5); sp.vol = Math.max(sp.vol, 0.08); sfx2.bounce(sp); }
+      if (L2.dribbleT <= 0) { L2.dribbleT = 0.62 + (Math.random() < 0.15 ? 0.6 : 0); const sp = spatial(L2.stairX ?? 60, COR_Z1 + 2.5); sp.vol = Math.max(sp.vol, 0.08); sfx2.bounce(sp); }
       L2.doorSlamT -= dt; if (L2.doorSlamT <= 0) { L2.doorSlamT = 18 + Math.random() * 20; sfx2.slam(spatial(camera.position.x + (Math.random() < 0.5 ? -1 : 1) * (12 + Math.random() * 10), -1)); }
     }
-    L2.dripT -= dt; if (L2.dripT <= 0) { L2.dripT = 1.5 + Math.random() * 3; sfx2.drip(spatial(WEST_X - 1, COR_Z1 / 2)); }
     // wall clocks tick (the one in the room you're in, or the nearest door)
     G.sec += dt; const si = Math.floor(G.sec);
-    if (si !== G.lastSec) { G.lastSec = si; const n = rNow || (201 + Math.max(0, Math.round(camera.position.x / PITCH))); const sp = spatial(xcOf(n) + 1.1, -0.15); sfx.tick((si & 1) === 0, 0.25 + sp.vol * (rNow ? 1.6 : 0.6), sp.pan, rNow ? 0.9 : 0.3); }
+    if (si !== G.lastSec) { G.lastSec = si; const n = rNow || (201 + Math.max(0, Math.min(2, Math.round(camera.position.x / PITCH)))); const sp = spatial(xcOf(n) + 1.1, -0.15); sfx.tick((si & 1) === 0, 0.25 + sp.vol * (rNow ? 1.6 : 0.6), sp.pan, rNow ? 0.9 : 0.3); }
   }
   // --- interaction prompt ---
   L2.curHit = null; let lab = null;

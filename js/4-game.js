@@ -99,12 +99,15 @@ let locked = false, mouseDown = false;
 
 let freeLook = false, everLocked = false;
 function requestLock() {
+  if (!canvas.requestPointerLock) { lockFailed(); return; }
+  // raw (unaccelerated) mouse input where supported: avoids the sudden jumps some browsers produce
+  const plain = () => { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => lockFailed()); } catch (e) { lockFailed(); } };
   try {
-    const r = canvas.requestPointerLock?.();
-    if (r && r.catch) r.catch(() => lockFailed());
-    if (!canvas.requestPointerLock) lockFailed();
-  } catch (e) { lockFailed(); }
+    const r = canvas.requestPointerLock({ unadjustedMovement: true });
+    if (r && r.catch) r.catch(plain);
+  } catch (e) { plain(); }
 }
+let skipMouse = 0;
 function lockFailed() {
   if (freeLook) return;
   freeLook = true; G.running = true; ui.pause.style.display = 'none';
@@ -114,12 +117,15 @@ document.addEventListener('pointerlockerror', lockFailed);
 document.addEventListener('contextmenu', (e) => { if (G.started) e.preventDefault(); });
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
-  if (locked) everLocked = true;
+  if (locked) { everLocked = true; skipMouse = 2; }   // the first events after locking can carry a huge jump
   if (!locked && everLocked && G.started && !G.ended) { ui.pause.style.display = 'flex'; G.running = false; }
   if (locked) { ui.pause.style.display = 'none'; G.running = true; }
 });
 document.addEventListener('mousemove', (e) => {
   if (!locked && !(freeLook && G.running && (e.buttons & 3))) return;
+  if (skipMouse > 0) { skipMouse--; return; }
+  // browsers occasionally report one bogus giant movement under pointer lock: drop it
+  if (Math.abs(e.movementX) > 220 || Math.abs(e.movementY) > 220) return;
   G.yaw -= e.movementX * 0.0022 * CFG.sens; G.pitch -= e.movementY * 0.0022 * CFG.sens;
   G.pitch = Math.max(-1.45, Math.min(1.45, G.pitch));
 });

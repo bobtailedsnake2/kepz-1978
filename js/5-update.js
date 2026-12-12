@@ -292,6 +292,7 @@ raf = requestAnimationFrame(loop);
 
 // debug hook (used for testing)
 window.__kepz = {
+  S,
   G, camera, renderer, scene,
   stop() { cancelAnimationFrame(raf); },
   pose(x, z, yaw, pitch = 0, y = EYE) { G.pos.set(x, 0, z); G.yaw = yaw; G.pitch = pitch; camera.position.set(x, y, z); camera.rotation.set(pitch, yaw, 0); POOLsetup(); },
