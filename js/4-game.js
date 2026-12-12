@@ -5,7 +5,7 @@
 const $ = (id) => document.getElementById(id);
 const ui = {
   obj: $('obj'), prompt: $('prompt'), sub: $('sub'), toast: $('toast'), eat: $('eat'), eatFill: $('eatFill'),
-  eatLabel: $('eatLabel'), start: $('start'), pause: $('pause'), end: $('end'), fade: $('fade'), hud: $('hud'), clock: $('hudclock'),
+  eatLabel: $('eatLabel'), vig: $('vig'), start: $('start'), pause: $('pause'), end: $('end'), fade: $('fade'), hud: $('hud'), clock: $('hudclock'),
 };
 function setObjective(t) { ui.obj.innerHTML = t; ui.obj.classList.remove('flash'); void ui.obj.offsetWidth; ui.obj.classList.add('flash'); }
 let toastT = 0;
@@ -120,7 +120,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 document.addEventListener('mousemove', (e) => {
   if (!locked && !(freeLook && G.running && (e.buttons & 3))) return;
-  G.yaw -= e.movementX * 0.0022; G.pitch -= e.movementY * 0.0022;
+  G.yaw -= e.movementX * 0.0022 * CFG.sens; G.pitch -= e.movementY * 0.0022 * CFG.sens;
   G.pitch = Math.max(-1.45, Math.min(1.45, G.pitch));
 });
 document.addEventListener('mousedown', (e) => { if ((locked || (freeLook && G.running)) && e.button === 0) mouseDown = true; });
@@ -148,7 +148,34 @@ $('startBtn').addEventListener('click', () => {
   setObjective('打卡上班<small>門右邊的打卡鐘</small>');
   setTimeout(() => toast(MOBILE ? '左邊拖曳走路　·　右邊拖曳轉頭' : 'E 互動　·　按住滑鼠左鍵吃飯', 4), 900);
 });
-ui.pause.addEventListener('click', () => { audioInit(); if (freeLook || MOBILE) { ui.pause.style.display = 'none'; G.running = true; } else requestLock(); });
+$('resumeBtn').addEventListener('click', () => { audioInit(); if (freeLook || MOBILE) { ui.pause.style.display = 'none'; G.running = true; } else requestLock(); });
+// comfort panel (same controls on the title card and in the pause menu)
+const COMFORT_HTML = `
+  <div class="crow"><span class="cl">視野</span><input type="range" class="c-fov" min="70" max="110" step="5"><b class="c-fovv"></b></div>
+  <div class="crow"><span class="cl">走路晃動</span><button data-bob="0">關</button><button data-bob="0.5">輕</button><button data-bob="1">強</button></div>
+  <div class="crow"><span class="cl">移動暗角</span><button data-vig="0">關</button><button data-vig="1">開</button></div>
+  <div class="crow"><span class="cl">轉頭速度</span><input type="range" class="c-sens" min="0.4" max="1.6" step="0.1"><b class="c-sensv"></b></div>
+  <p class="chint">容易 3D 暈：視野調大一點、關掉晃動、打開暗角、轉頭速度調慢。</p>`;
+document.querySelectorAll('.cslot').forEach(el => { el.innerHTML = COMFORT_HTML; });
+function syncComfortUI() {
+  document.querySelectorAll('.c-fov').forEach(i => { i.value = CFG.fov; });
+  document.querySelectorAll('.c-fovv').forEach(b => { b.textContent = CFG.fov + '°'; });
+  document.querySelectorAll('.c-sens').forEach(i => { i.value = CFG.sens; });
+  document.querySelectorAll('.c-sensv').forEach(b => { b.textContent = (+CFG.sens).toFixed(1); });
+  document.querySelectorAll('[data-bob]').forEach(b => b.classList.toggle('on', +b.dataset.bob === +CFG.bob));
+  document.querySelectorAll('[data-vig]').forEach(b => b.classList.toggle('on', +b.dataset.vig === +CFG.vig));
+}
+document.querySelectorAll('.c-fov').forEach(i => i.addEventListener('input', () => { CFG.fov = +i.value; applyFov(); saveCfg(); syncComfortUI(); }));
+document.querySelectorAll('.c-sens').forEach(i => i.addEventListener('input', () => { CFG.sens = +i.value; saveCfg(); syncComfortUI(); }));
+document.querySelectorAll('[data-bob]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); CFG.bob = +b.dataset.bob; saveCfg(); syncComfortUI(); }));
+document.querySelectorAll('[data-vig]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); CFG.vig = +b.dataset.vig; saveCfg(); syncComfortUI(); }));
+syncComfortUI(); applyFov();
+
+// iOS Safari ignores user-scalable=no: block pinch / double-tap zoom ourselves
+['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
+document.addEventListener('touchmove', e => { if (e.touches.length > 1 || document.body.classList.contains('playing')) e.preventDefault(); }, { passive: false });
+let lastTouchEnd = 0;
+document.addEventListener('touchend', e => { const n = Date.now(); if (n - lastTouchEnd < 320 && document.body.classList.contains('playing')) e.preventDefault(); lastTouchEnd = n; }, { passive: false });
 $('againBtn').addEventListener('click', () => location.reload());
 
 /* ---------- mode switch ---------- */
@@ -165,7 +192,7 @@ setMode(MOBILE ? 'mobile' : 'desktop');
 
 /* ---------- touch controls ---------- */
 const joy = { id: null, ox: 0, oy: 0, x: 0, y: 0, m: 0 };
-const look = { id: null, x: 0, y: 0 };
+const look = { id: null, x: 0, y: 0, px: 0, py: 0 };
 const tui = { layer: $('touch'), base: $('joyBase'), knob: $('joyKnob'), act: $('btnAct'), eat: $('btnEat'), eatDown: false };
 const JOY_R = 52, LOOK_S = 0.0052;
 function joyReset() {
@@ -189,8 +216,7 @@ tui.layer.addEventListener('pointermove', (e) => {
     joy.x = dx / JOY_R; joy.y = dy / JOY_R; joy.m = Math.min(1, d / JOY_R);
     tui.knob.style.transform = `translate(${dx}px,${dy}px)`;
   } else if (e.pointerId === look.id && G.running) {
-    G.yaw -= (e.clientX - look.x) * LOOK_S; G.pitch -= (e.clientY - look.y) * LOOK_S;
-    G.pitch = Math.max(-1.45, Math.min(1.45, G.pitch));
+    look.px += (e.clientX - look.x) * LOOK_S * CFG.sens; look.py += (e.clientY - look.y) * LOOK_S * CFG.sens;   // applied smoothly in update()
     look.x = e.clientX; look.y = e.clientY;
   }
 });

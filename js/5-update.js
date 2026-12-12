@@ -31,6 +31,18 @@ function collide(p) {
 }
 function update(dt) {
   G.time += dt;
+  if (look.px || look.py) {
+    const k = 1 - Math.exp(-dt * 22), ax = look.px * k, ay = look.py * k;
+    G.yaw -= ax; G.pitch = Math.max(-1.45, Math.min(1.45, G.pitch - ay)); look.px -= ax; look.py -= ay;
+    if (Math.abs(look.px) < 1e-4) look.px = 0; if (Math.abs(look.py) < 1e-4) look.py = 0;
+  }
+  // comfort vignette: the edges darken while you walk or turn
+  {
+    const turn = Math.abs(G.yaw - (G.lastYaw ?? G.yaw)) / Math.max(dt, 1e-3); G.lastYaw = G.yaw;
+    const want = CFG.vig ? Math.min(1, Math.min(1, (G.spd || 0) / 3.2) * 0.55 + Math.min(1, turn / 2.2) * 0.7) : 0;
+    G.vigA = (G.vigA || 0) + (want - (G.vigA || 0)) * (1 - Math.exp(-dt * (want > (G.vigA || 0) ? 10 : 4)));
+    ui.vig.style.opacity = G.vigA.toFixed(3);
+  }
   // --- movement ---
   if (!G.seated && !G.ended && !G.busy) {
     const sp = (keys.ShiftLeft || keys.ShiftRight) ? 4.0 : 2.5;
@@ -46,13 +58,16 @@ function update(dt) {
       mx = fwd.x * -joy.y + right.x * joy.x; mz = fwd.z * -joy.y + right.z * joy.x;
       len = Math.hypot(mx, mz); sp2 = joy.m > 0.95 ? 3.8 : 2.6 * Math.min(1, joy.m / 0.9);
     }
-    if (len > 0) {
-      const sp = sp2;
-      mx /= len; mz /= len;
-      G.pos.x += mx * sp * dt; G.pos.z += mz * sp * dt;
-      G.bob += dt * sp * 2.6;
-      G.stepT -= dt * sp; if (G.stepT <= 0) { G.stepT = 1.55; sfx.step(); }
+    // ease into and out of walking (no instant jolts), ~0.12 s
+    const tx = len > 0 ? mx / len * sp2 : 0, tz = len > 0 ? mz / len * sp2 : 0, ka = 1 - Math.exp(-dt * 9);
+    G.vx = (G.vx || 0) + (tx - (G.vx || 0)) * ka; G.vz = (G.vz || 0) + (tz - (G.vz || 0)) * ka;
+    const spd = Math.hypot(G.vx, G.vz);
+    if (spd > 0.02) {
+      G.pos.x += G.vx * dt; G.pos.z += G.vz * dt;
+      G.bob += dt * spd * 2.6;
+      G.stepT -= dt * spd; if (G.stepT <= 0) { G.stepT = 1.55; sfx.step(); }
     }
+    G.spd = spd;
     collide(G.pos);
     // wrap into the neighbouring room; HOME's south door leads to the corridor instead
     let moved = false;
@@ -62,8 +77,9 @@ function update(dt) {
     else if (G.pos.z < -HALF) { G.pos.z += CH; G.cz--; moved = true; }
     if (moved) chunkChanged();
   }
+  if (G.seated || G.busy) { G.vx = G.vz = G.spd = 0; }
   if (!G.seated) {
-    camera.position.set(G.pos.x, EYE + Math.sin(G.bob) * 0.03, G.pos.z);
+    camera.position.set(G.pos.x, EYE + Math.sin(G.bob) * 0.03 * CFG.bob, G.pos.z);
   } else if (G.seated) {
     G.sitT = Math.min(1, G.sitT + dt * 3);
     const t = G.sitT * G.sitT * (3 - 2 * G.sitT);

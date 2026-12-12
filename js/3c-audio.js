@@ -5,12 +5,21 @@
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(1);
+/* ---------- comfort settings (motion sickness) ---------- */
+const CFG = { fov: 90, bob: 0, vig: 1, sens: 1 };   // horizontal FOV, head-bob amount, comfort vignette, turn speed
+try { Object.assign(CFG, JSON.parse(localStorage.getItem('kepz-comfort') || '{}')); } catch (e) { }
+function saveCfg() { try { localStorage.setItem('kepz-comfort', JSON.stringify(CFG)); } catch (e) { } }
+function applyFov() {
+  // keep the HORIZONTAL field of view fixed, so wide phone screens don't get a fish-eye stretch
+  const v = 2 * Math.atan(Math.tan(CFG.fov * Math.PI / 360) / camera.aspect) * 180 / Math.PI;
+  camera.fov = Math.max(42, Math.min(85, v)); camera.updateProjectionMatrix();
+}
 let RES_H = 300;
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   const rh = RES_H, rw = Math.round(w * rh / h);
   renderer.setSize(rw, rh, false);
-  camera.aspect = w / h; camera.updateProjectionMatrix();
+  camera.aspect = w / h; applyFov();
 }
 window.addEventListener('resize', resize); resize();
 

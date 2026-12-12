@@ -10,6 +10,7 @@
 <style>
   :root { --paper:#ece4cc; --ink:#e9efe9; --red:#c22a1f; --dim:rgba(8,14,16,.72); }
   * { box-sizing:border-box; margin:0; padding:0; }
+  html { touch-action:manipulation; -webkit-text-size-adjust:100%; }
   html,body { width:100%; height:100%; overflow:hidden; background:#000; color:var(--ink);
     font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Heiti TC",sans-serif; }
   #c { position:fixed; inset:0; width:100%; height:100%; image-rendering:pixelated; image-rendering:crisp-edges; display:block; }
@@ -91,9 +92,22 @@
   button.go { margin-left:auto; background:var(--red); border-color:var(--red); color:#fff; font-size:15px; padding:9px 22px; letter-spacing:.24em; }
   button:hover { border-color:#fff; }
   button:disabled { opacity:.3; cursor:default; }
-  #pause { z-index:10; display:none; background:rgba(0,0,0,.6); cursor:pointer; flex-direction:column; gap:10px; letter-spacing:.2em; }
-  #pause .big { font-size:22px; }
-  #pause .small { font-size:13px; opacity:.6; }
+  #pause { z-index:10; display:none; background:rgba(0,0,0,.6); overflow-y:auto; padding:calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 10px); }
+  #pause .pcard { width:min(460px,92vw); margin:auto; padding:22px 26px; }
+  #pause .big { font-size:22px; letter-spacing:.3em; margin-bottom:12px; }
+  #pause .go { margin:14px 0 0 auto; display:block; }
+  /* comfort settings */
+  .cset { margin:0 0 14px; font-size:13px; }
+  .cset summary { cursor:pointer; opacity:.8; letter-spacing:.08em; padding:4px 0; }
+  .cslot { display:grid; gap:8px; margin-top:8px; }
+  .crow { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .crow .cl { width:5.2em; font-size:12px; opacity:.7; letter-spacing:.08em; }
+  .crow input[type=range] { flex:1; min-width:120px; accent-color:#c22a1f; height:28px; }
+  .crow b { width:3em; text-align:right; font-weight:500; font-size:12px; color:#ffd9a8; }
+  .crow button { min-width:44px; min-height:32px; }
+  .chint { font-size:11.5px; opacity:.55; line-height:1.6; }
+  #vig { position:fixed; inset:0; pointer-events:none; opacity:0; z-index:1;
+    background:radial-gradient(ellipse at center, rgba(0,0,0,0) 38%, rgba(0,0,0,.55) 70%, rgba(0,0,0,.92) 100%); }
   #end { z-index:10; display:none; background:#000; flex-direction:column; text-align:center; gap:12px; }
   #end h1 { font-size:34px; }
   #end p { opacity:.7; font-size:14px; letter-spacing:.12em; line-height:1.9; }
@@ -122,6 +136,7 @@
 <body>
 <canvas id="c"></canvas>
 <div id="fx"></div>
+<div id="vig"></div>
 <div id="hud">
   <div id="objbox"><div class="meta"><span>工號 0347　夜班</span><span id="hudclock">19:00</span></div><div id="obj"></div></div>
   <div id="cross"></div>
@@ -162,6 +177,7 @@
       <span class="key">E</span><span>互動／起身</span><span class="key">左鍵</span><span>按住吃飯</span>
       <span class="key">Shift</span><span>快走</span><span class="key">M</span><span>靜音　·　Esc 暫停</span>
     </div>
+    <details class="cset"><summary>舒適設定（容易 3D 暈請先調這裡）</summary><div class="cslot"></div></details>
     <div class="row">
       <span class="lbl">畫質</span>
       <button data-res="220">粗糙</button>
@@ -171,7 +187,7 @@
     </div>
   </div>
 </div>
-<div id="pause" class="overlay"><div class="big">暫　停</div><div class="small">點一下畫面繼續</div></div>
+<div id="pause" class="overlay"><div class="card pcard"><div class="big">暫　停</div><div class="cslot"></div><button id="resumeBtn" class="go">繼　續</button></div></div>
 <div id="end" class="overlay">
   <div class="eyebrow">LEVEL 01 · CANTEEN</div>
   <h1>第一關　完成</h1>
