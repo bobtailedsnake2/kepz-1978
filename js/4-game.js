@@ -16,7 +16,7 @@ const paQueue = []; let paCur = null, paT = 0;
 let paBad = false, paBadT = 0;
 function broadcast(ids, glitch = false) {
   const bad = ids[0] >= 4;          // from the 3rd lights-on onward the loudspeaker is falling apart
-  if (bad && S.ctx) { paBad = true; paBadT = 0; noiseHit({ type: 'lowpass', f: 300, peak: 0.6, dec: 0.15, dest: S.paIn }); setGain(S.paBuzz, 0.05, 0.05); setGain(S.paNoise, 0.05, 0.05); }
+  if (bad && S.ctx) { paBad = true; paBadT = 0; noiseHit({ type: 'lowpass', f: 300, peak: 0.6, dec: 0.15, dest: S.paIn }); setGain(S.paBuzz, 0.012, 0.05); setGain(S.paNoise, 0.05, 0.05); }
   sfx.chime(bad);
   paQueue.push({ wait: 1.9 });
   ids.forEach(i => paQueue.push({ id: i, text: VOICE[i].sub, glitch, bad }));
@@ -30,7 +30,7 @@ function updateBadPA(dt) {
   // pops and scratches straight through the overdriven horn
   if (Math.random() < dt * 4) noiseHit({ type: 'highpass', f: 900 + Math.random() * 2500, peak: 0.2 + Math.random() * 0.5, dec: 0.008 + Math.random() * 0.03, dest: S.paIn });
   // mains buzz surging
-  if (Math.random() < dt * 2) S.paBuzz.gain.setTargetAtTime(0.025 + Math.random() * 0.09, t, 0.05);
+  if (Math.random() < dt * 2) S.paBuzz.gain.setTargetAtTime(0.006 + Math.random() * 0.022, t, 0.05);   // hum stays in the background
   // short dropouts: the cable cuts out
   if (Math.random() < dt * 0.9) { S.paOut.gain.setValueAtTime(0.02, t); S.paOut.gain.setValueAtTime(0.3, t + 0.06 + Math.random() * 0.22); }
   // feedback squeal on the glitching lines
