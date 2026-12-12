@@ -113,6 +113,11 @@
   #end p { opacity:.7; font-size:14px; letter-spacing:.12em; line-height:1.9; }
   #fade { position:fixed; inset:0; background:#000; opacity:0; transition:opacity 3s; pointer-events:none; }
   #hudclock { color:#ffd9a8; }
+  select { font:inherit; font-size:14px; color:#e9efe9; background:rgba(8,14,16,.8); border:1px solid rgba(233,239,233,.35); padding:6px 8px; min-height:36px; max-width:100%; }
+  #note { z-index:9; display:none; flex-direction:column; gap:10px; background:rgba(0,0,0,.45); cursor:pointer; }
+  #note.show { display:flex; }
+  #noteCanvas { width:min(560px,88vw); max-height:72vh; aspect-ratio:3/2; image-rendering:pixelated; image-rendering:crisp-edges; transform:rotate(1.5deg); box-shadow:0 16px 36px rgba(0,0,0,.7); animation:cardIn .3s ease-out; }
+  #note .nhint { font-size:12px; opacity:.55; letter-spacing:.1em; }
   /* time card: a tiny canvas blown up with hard pixels */
   #card { position:fixed; inset:0; z-index:8; display:none; align-items:center; justify-content:center; pointer-events:none; background:rgba(0,0,0,.45); }
   #card.show { display:flex; }
@@ -158,10 +163,14 @@
   <div class="card">
     <div class="eyebrow">KAOHSIUNG EXPORT PROCESSING ZONE · 1978</div>
     <h1>加工區・放飯</h1>
-    <h2>第一關　食堂　19:00</h2>
+    <h2 id="lvTitle">第一關　食堂　19:00</h2>
     <p class="lede">1966 年，全世界第一座加工出口區在高雄前鎮成立。不到十年，園區裡每五個員工就有四個是女性——多半剛從南部農村出來，穿著藍色制服，在電子、成衣廠的產線上輪班。</p>
-    <p class="lede">晚班七點半開工。現在是七點，先打卡，再去放飯。<br>食堂裡，只剩你一個人。</p>
+    <p class="lede" id="lvLede"></p>
     <p class="lede dim">打卡、拿餐盤、夾菜、回座位吃飯。燈熄了，就自己去把它打開。</p>
+    <div class="row" style="margin:2px 0 10px">
+      <span class="lbl">選關</span>
+      <select id="levelSel"></select>
+    </div>
     <div class="row" style="margin-top:6px">
       <span class="lbl">版本</span>
       <button data-mode="desktop">電腦版</button>
@@ -189,19 +198,19 @@
 </div>
 <div id="pause" class="overlay"><div class="card pcard"><div class="big">暫　停</div><div class="cslot"></div><button id="resumeBtn" class="go">繼　續</button></div></div>
 <div id="end" class="overlay">
-  <div class="eyebrow">LEVEL 01 · CANTEEN</div>
-  <h1>第一關　完成</h1>
-  <p>放飯時間結束了。<br><span id="stats"></span></p>
-  <p style="opacity:.45">下一關：產線（製作中）</p>
-  <div><button id="againBtn">再吃一次</button></div>
+  <div class="eyebrow" id="endEyebrow">LEVEL 01 · CANTEEN</div>
+  <h1 id="endTitle">第一關　完成</h1>
+  <p><span id="endText">放飯時間結束了。</span><br><span id="stats"></span></p>
+  <div class="row" style="justify-content:center"><button id="againBtn">重新開始</button><button id="nextBtn" class="go" style="display:none;margin:0">繼續第二關</button></div>
 </div>
+<div id="note" class="overlay"><canvas id="noteCanvas" width="180" height="120"></canvas><div class="nhint">點一下或按 E 收起</div></div>
 <script></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 window.THREE = THREE; window.mergeGeometries = mergeGeometries;
-const PARTS = ["0-voice", "1-textures", "2-world", "3-scene", "3b-corridor", "3c-audio", "4-game", "5-update"];
+const PARTS = ["0-voice", "1-textures", "2-world", "3-scene", "3b-corridor", "3c-audio", "4-game", "5-update", "6-level2"];
 const bust = Date.now();
 for (const p of PARTS) {
   await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = `js/${p}.js?v=${bust}`; s.onload = ok; s.onerror = bad; document.body.appendChild(s); });

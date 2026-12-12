@@ -1,0 +1,681 @@
+'use strict';
+/* =========================================================
+   LEVEL 2 — 晚間活動時間（女工宿舍二樓）
+   ========================================================= */
+const scene2 = new THREE.Scene();
+const D_FOG_ON = new THREE.Color(0x0b1214), D_FOG_OFF = new THREE.Color(0x020304);
+scene2.background = D_FOG_ON.clone();
+scene2.fog = new THREE.Fog(D_FOG_ON.clone(), 2.5, 19);
+const H2 = 2.9, PITCH = 5, ROOM_Z0 = -5.3, COR_Z1 = 2.6, WEST_X = -4.4, EAST_X = 13.4, EXT_ROOMS = 24, STAIR_X = 62.5;
+const xcOf = (n) => (n - 201) * PITCH;            // room 201 at x = 0
+const doorXOf = (n) => xcOf(n) - 1.5;              // door near the left of each room's corridor wall
+const L2 = {
+  built: false, phase: 'k202', answered202: false, knocked203: false, open: { 201: true, 202: false, 203: false }, doorT: {},
+  lastRoom: null, musicRoom: 203, changed202: false, onBunk: null, holding: false, level: 1, flickT: 0, ended: false,
+  radioOn: { 202: true, 203: true }, entered203: false, note: null, extension: false, stepT: 0, nextStrum: 0, step: 0,
+  dribbleT: 0, dripT: 3, doorSlamT: 20, blipT: 14,
+};
+const COL2 = [], hits2 = [];
+const col2 = (cx, cz, w, d, list = COL2) => list.push([cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2]);
+const END_COL = [], DOOR_COL2 = {};
+
+/* ---------- textures & materials ---------- */
+function fitText(g, t, x, y, maxW, size, font) {
+  let s = size; g.font = `bold ${s}px ${font}`;
+  while (g.measureText(t).width > maxW && s > 8) { s -= 1; g.font = `bold ${s}px ${font}`; }
+  g.fillText(t, x, y);
+}
+function sloganTex(l1, l2, fg = '#b01a16') {
+  return textTex(256, 128, (g) => {
+    paper(g, 256, 128, '#efe6cd');
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = fg;
+    fitText(g, l1, 128, l2 ? 48 : 64, 236, 52, SERIF);
+    if (l2) { g.fillStyle = '#22231f'; fitText(g, l2, 128, 98, 230, 28, SERIF); }
+  });
+}
+const D2T = {
+  mattress: makeTex(32, 32, (g) => { g.fillStyle = '#e9e4d6'; g.fillRect(0, 0, 32, 32); g.fillStyle = '#5d79a8'; for (let x = 0; x < 32; x += 8) g.fillRect(x, 0, 3, 32); grain(g, 32, 32, 14); }),
+  quilt: makeTex(32, 32, (g) => { g.fillStyle = '#e8d6c6'; g.fillRect(0, 0, 32, 32); speckle(g, 32, 32, 70, ['#c8434f', '#e07a8a', '#6f9a5a', '#d9a03a'], 1.5, 3.5); grain(g, 32, 32, 10); }),
+  quilt2: makeTex(32, 32, (g) => { g.fillStyle = '#c9d9e2'; g.fillRect(0, 0, 32, 32); speckle(g, 32, 32, 60, ['#3a6fcf', '#e8eef2', '#7aa0c8'], 1.5, 3.5); grain(g, 32, 32, 10); }),
+  locker: makeTex(32, 64, (g) => {
+    g.fillStyle = '#7d8c86'; g.fillRect(0, 0, 32, 64); g.fillStyle = '#5b6863';
+    for (let i = 0; i < 5; i++) { g.fillRect(8, 6 + i * 3, 16, 1); g.fillRect(8, 50 + (i % 3) * 3, 16, 1); }
+    g.fillStyle = '#c8cfcc'; g.fillRect(26, 28, 3, 9); g.fillStyle = '#efe6cd'; g.fillRect(9, 22, 14, 6);
+    g.strokeStyle = '#3e4844'; g.strokeRect(0.5, 0.5, 31, 63); grain(g, 32, 64, 14);
+  }),
+  radio: makeTex(64, 32, (g) => {
+    g.fillStyle = '#3a3532'; g.fillRect(0, 0, 64, 32); g.fillStyle = '#1c1a19';
+    for (let y = 5; y < 28; y += 3) for (let x = 4; x < 30; x += 3) g.fillRect(x, y, 1.5, 1.5);
+    g.fillStyle = '#c9b98a'; g.fillRect(36, 6, 24, 8); g.fillStyle = '#7a1d16'; g.fillRect(44, 6, 1, 8);
+    g.fillStyle = '#b8b8b0'; g.beginPath(); g.arc(42, 23, 4, 0, 6.3); g.fill(); g.beginPath(); g.arc(54, 23, 4, 0, 6.3); g.fill();
+  }),
+  falls: textTex(128, 96, (g) => {
+    const sky = g.createLinearGradient(0, 0, 0, 50); sky.addColorStop(0, '#3a6aa8'); sky.addColorStop(1, '#a9c4dc');
+    g.fillStyle = sky; g.fillRect(0, 0, 128, 96);
+    g.fillStyle = '#e9eef0'; g.beginPath(); g.ellipse(30, 14, 18, 5, 0, 0, 6.3); g.fill(); g.beginPath(); g.ellipse(92, 22, 22, 6, 0, 0, 6.3); g.fill();
+    g.fillStyle = '#2f4a2a'; g.fillRect(0, 44, 128, 52);
+    g.fillStyle = '#3f5f34'; for (let i = 0; i < 9; i++) { g.beginPath(); g.ellipse(i * 16, 46, 12, 6, 0, 0, 6.3); g.fill(); }
+    g.fillStyle = '#e8f0f2'; [[30, 10], [54, 14], [80, 9], [100, 12]].forEach(([x, w]) => g.fillRect(x, 46, w, 34));
+    g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(0, 80, 128, 16);
+    g.strokeStyle = '#efe6cd'; g.lineWidth = 4; g.strokeRect(0, 0, 128, 96); grain(g, 128, 96, 16);
+  }),
+  ball: makeTex(64, 32, (g) => {
+    g.fillStyle = '#c4612a'; g.fillRect(0, 0, 64, 32); speckle(g, 64, 32, 200, ['#a94f1e', '#d6743a'], 0.8, 1.6);
+    g.strokeStyle = '#2a1a10'; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(0, 16); g.lineTo(64, 16); g.moveTo(16, 0); g.lineTo(16, 32); g.moveTo(48, 0); g.lineTo(48, 32); g.stroke();
+    g.beginPath(); g.ellipse(32, 16, 10, 16, 0, 0, 6.3); g.stroke();
+  }),
+  frosted: makeTex(32, 32, (g) => { g.fillStyle = '#1b2427'; g.fillRect(0, 0, 32, 32); speckle(g, 32, 32, 300, ['#26323a', '#141b1e', '#2e3b42'], 0.6, 1.4); }),
+  roll: textTex(128, 160, (g) => {
+    paper(g, 128, 160, '#f2eee2');
+    g.fillStyle = '#121212'; g.textAlign = 'center'; g.font = `bold 15px ${SERIF}`; g.fillText('晚 間 點 名 表', 64, 20);
+    g.textAlign = 'left'; g.font = `9px ${FONT}`;
+    const rows = [['201', '秀琴 ✓　春美 ✓'], ['', '玉珠 ✓　0347 未歸'], ['202', '麗卿 ✓　淑芬 ✓'], ['', '月娥 ✓　美心 未歸'], ['203', '碧霞 ✓　素貞 ✓'], ['', '阿蘭 ✓　莉華 未歸']];
+    rows.forEach(([a, b], i) => { g.fillText(a, 10, 44 + i * 16); g.fillText(b, 34, 44 + i * 16); });
+    g.font = `8px ${FONT}`; g.fillText('22:00 熄燈　舍監 查房', 22, 148);
+  }),
+};
+D2T.numbers = {};
+function numberTex(n) {
+  return D2T.numbers[n] || (D2T.numbers[n] = textTex(64, 32, (g) => {
+    g.fillStyle = '#e9e2c8'; g.fillRect(0, 0, 64, 32); g.strokeStyle = '#2a2a26'; g.lineWidth = 3; g.strokeRect(1.5, 1.5, 61, 29);
+    g.fillStyle = '#1b1b19'; g.font = `bold 22px "Courier New",monospace`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(n), 32, 17);
+  }));
+}
+const nameTexCache = {}, nameMatCache = {};
+const nameMat = (t) => nameMatCache[t] || (nameMatCache[t] = lam({ map: nameTex(t) }));
+function nameTex(t) {
+  return nameTexCache[t] || (nameTexCache[t] = textTex(64, 16, (g) => {
+    g.fillStyle = '#f1ede0'; g.fillRect(0, 0, 64, 16); g.fillStyle = '#1b1b19'; g.font = `bold 11px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 32, 9);
+  }));
+}
+const DM = {
+  floor: lam({ map: TEX.terrazzo, color: 0xd8c8b8 }), dado: lam({ color: 0x8fae9c }), wall: M.wall, ceil: M.ceil,
+  bunk: lam({ color: 0x6a2c24 }), slat: lam({ color: 0x5a3a26 }), mattress: lam({ map: D2T.mattress }), pillow: lam({ color: 0xeeeae0 }),
+  quilt: lam({ map: D2T.quilt }), quilt2: lam({ map: D2T.quilt2 }), wood: lam({ color: 0x7a5032 }), woodDark: lam({ color: 0x4e3424 }),
+  locker: lam({ map: D2T.locker }), radio: lam({ map: D2T.radio }), radioBody: lam({ color: 0x3a3532 }), falls: lam({ map: D2T.falls }),
+  frosted: lam({ map: D2T.frosted }), door: lam({ color: 0x9fb39f }), doorFrame: lam({ color: 0x5c786b }),
+  net: new THREE.MeshLambertMaterial({ color: 0xf4f2ea, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }),
+  white: lam({ color: 0xe9e6dc }), roll: lam({ map: D2T.roll }), ball: lam({ map: D2T.ball }), cork: M.cork,
+  safety: lam({ map: sloganTex('請注意人身安全', '外出結伴　夜歸登記') }), lockSign: lam({ map: sloganTex('寢室無人', '請記得上鎖', '#1d3d8a') }),
+  curfew: lam({ map: sloganTex('熄燈時間', '晚間十時　請保持安靜', '#1f5a2a') }), stairSign: lam({ map: sloganTex('樓梯間', '往籃球場　↓', '#1d3d8a') }),
+  washSign: lam({ map: sloganTex('盥洗室', null, '#1b1b19') }),
+  cloth: [0xd8d2c0, 0x6f8fb8, 0xc85a5a, 0xe0c060, 0x7aa07a, 0xb07ac0, 0xf0f0ea].map(c => lam({ color: c, side: THREE.DoubleSide })),
+};
+
+/* ---------- geometry builders ---------- */
+const d2B = new Builder(), extB = new Builder(), endB = new Builder(), var202A = new Builder(), var202B = new Builder();
+const FIXT2 = [];   // ceiling light positions
+function wallBox(b, x0, z0, x1, z1, y0 = 0, y1 = H2, colList = COL2) {
+  const w = Math.max(Math.abs(x1 - x0), 0.2), d = Math.max(Math.abs(z1 - z0), 0.2), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, h = y1 - y0;
+  b.add(box(w, h, d, 2), DM.wall, cx, y0 + h / 2, cz);
+  if (y0 < 1.1) { const dh = Math.min(1.1, y1) - y0; b.add(box(w + 0.014, dh, d + 0.014, 1.2), DM.dado, cx, y0 + dh / 2, cz); }
+  if (y0 < 1.1 && y1 > 1.1) b.add(box(w + 0.03, 0.03, d + 0.03), DM.doorFrame, cx, 1.1, cz);
+  if (y0 === 0 && colList) col2(cx, cz, w, d, colList);
+}
+function fixture(b, x, z) {
+  b.add(box(1.25, 0.05, 0.14), M.batten, x, H2 - 0.04, z);
+  b.add(cyl(0.02, 0.02, 1.15, 6), M.tube, x, H2 - 0.09, z, 0, 0, Math.PI / 2);
+  FIXT2.push([x, z]);
+}
+// one steel bunk bed (lower + upper), ladder at the foot end facing the room
+function bunkBed(b, bx, bz, names, quilts, net = false) {
+  const len = 1.96, wid = 0.94, ys = [0.4, 1.48];
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(cyl(0.022, 0.022, 1.98, 6), DM.bunk, bx + sx * wid / 2, 0.99, bz + sz * len / 2);
+  ys.forEach((y, k) => {
+    for (const sx of [-1, 1]) b.add(box(0.03, 0.05, len), DM.bunk, bx + sx * wid / 2, y, bz);
+    for (const sz of [-1, 1]) b.add(box(wid, 0.05, 0.03), DM.bunk, bx, y, bz + sz * len / 2);
+    for (let i = 0; i < 9; i++) b.add(box(wid - 0.04, 0.015, 0.06), DM.slat, bx, y + 0.02, bz - len / 2 + 0.1 + i * 0.22);
+    b.add(box(wid - 0.06, 0.09, len - 0.06), DM.mattress, bx, y + 0.07, bz);
+    b.add(box(0.5, 0.09, 0.3), DM.pillow, bx, y + 0.16, bz - len / 2 + 0.22);
+    b.add(box(0.72, 0.12, 0.42), quilts[k] ? DM.quilt : DM.quilt2, bx, y + 0.17, bz + len / 2 - 0.3);
+    // head and foot boards (tubes)
+    for (const sz of [-1, 1]) for (const hy of [0.22, 0.42]) b.add(box(wid, 0.025, 0.025), DM.bunk, bx, y + hy, bz + sz * len / 2);
+    // name strip on the rail facing the room
+    b.add(plane(0.2, 0.05), nameMat(names[k]), bx, y + 0.02, bz + len / 2 + 0.02, 0);
+  });
+  // upper guard rail
+  b.add(box(0.025, 0.025, len * 0.7), DM.bunk, bx + wid / 2, ys[1] + 0.3, bz - len * 0.15);
+  b.add(box(0.025, 0.025, len * 0.7), DM.bunk, bx - wid / 2, ys[1] + 0.3, bz - len * 0.15);
+  // ladder at the foot end
+  const lz = bz + len / 2 + 0.04;
+  for (const sx of [-0.18, 0.18]) b.add(cyl(0.016, 0.016, 1.85, 5), DM.bunk, bx + sx, 0.925, lz);
+  for (let y = 0.3; y < 1.8; y += 0.3) b.add(cyl(0.013, 0.013, 0.36, 5), DM.bunk, bx, y, lz, 0, 0, Math.PI / 2);
+  if (net) b.add(box(wid + 0.04, 0.85, len + 0.04), DM.net, bx, ys[0] + 0.55, bz);
+  col2(bx, bz + 0.04, wid + 0.06, len + 0.12);
+}
+function chair(b, x, z, ry) {
+  b.addModel([
+    [box(0.4, 0.03, 0.38), DM.wood, 0, 0.45, 0], [box(0.4, 0.3, 0.025), DM.wood, 0, 0.78, -0.18, 0, -0.08],
+    ...[[-0.18, -0.16], [0.18, -0.16], [-0.18, 0.16], [0.18, 0.16]].map(([a, c]) => [box(0.03, 0.45, 0.03), DM.woodDark, a, 0.225, c]),
+    [box(0.03, 0.45, 0.03), DM.woodDark, -0.18, 0.67, -0.18], [box(0.03, 0.45, 0.03), DM.woodDark, 0.18, 0.67, -0.18],
+  ], x, 0, z, ry);
+}
+function foldedClothes(b, x, z, rr, n = 3) { for (let i = 0; i < n; i++) b.add(box(0.28, 0.035, 0.22), DM.cloth[(rr() * DM.cloth.length) | 0], x + (rr() - 0.5) * 0.02, 0.8 + i * 0.037, z, (rr() - 0.5) * 0.2); }
+function spreadClothes(b, x, z, rr) { for (let i = 0; i < 3; i++) b.add(plane(0.5, 0.36), DM.cloth[(rr() * DM.cloth.length) | 0], x + (rr() - 0.5) * 0.6, 0.79 + i * 0.002, z + (rr() - 0.5) * 0.15, rr() * 3, -Math.PI / 2); }
+
+// one four-person room. opts: { n, names[4], seed, variant: b for the swappable 202 items }
+function room(b, n, names, seed, opts = {}) {
+  const xc = xcOf(n), rr = rng(seed), colList = opts.colList || COL2;
+  b.add(plane(4.8, -ROOM_Z0, 1.4), DM.floor, xc, 0.001, ROOM_Z0 / 2, 0, -Math.PI / 2);
+  b.add(plane(4.8, -ROOM_Z0, 3), DM.ceil, xc, H2, ROOM_Z0 / 2, 0, Math.PI / 2);
+  // back wall with a frosted, barred window above the desk
+  wallBox(b, xc - 2.6, ROOM_Z0 - 0.1, xc - 0.7, ROOM_Z0 + 0.1, 0, H2, colList);
+  wallBox(b, xc + 0.7, ROOM_Z0 - 0.1, xc + 2.6, ROOM_Z0 + 0.1, 0, H2, colList);
+  wallBox(b, xc - 0.7, ROOM_Z0 - 0.1, xc + 0.7, ROOM_Z0 + 0.1, 0, 1.25, colList);
+  wallBox(b, xc - 0.7, ROOM_Z0 - 0.1, xc + 0.7, ROOM_Z0 + 0.1, 2.35, H2, null);
+  b.add(plane(1.4, 1.1), DM.frosted, xc, 1.8, ROOM_Z0 + 0.02);
+  for (let i = 1; i < 10; i++) b.add(box(0.016, 1.1, 0.016), M.metalDark, xc - 0.7 + i * 0.14, 1.8, ROOM_Z0 + 0.08);
+  b.add(box(1.44, 0.04, 0.05), DM.doorFrame, xc, 1.8, ROOM_Z0 + 0.06); b.add(box(0.04, 1.1, 0.05), DM.doorFrame, xc, 1.8, ROOM_Z0 + 0.06);
+  // partition wall to the right (the left one belongs to the previous room, or is built for the first room)
+  wallBox(b, xc + 2.5 - 0.1, ROOM_Z0, xc + 2.5 + 0.1, -0.1, 0, H2, colList);
+  if (opts.leftWall) wallBox(b, xc - 2.5 - 0.1, ROOM_Z0, xc - 2.5 + 0.1, -0.1, 0, H2, colList);
+  // two bunk beds against the side walls
+  bunkBed(b, xc - 1.9, -4.25, [names[0], names[1]], [rr() < 0.5, rr() < 0.5], rr() < 0.3);
+  bunkBed(b, xc + 1.9, -4.25, [names[2], names[3]], [rr() < 0.5, rr() < 0.5], rr() < 0.4);
+  // desk at the centre of the back wall
+  b.add(box(1.3, 0.04, 0.6), DM.wood, xc, 0.76, ROOM_Z0 + 0.42);
+  for (const [a, c] of [[-0.6, -0.26], [0.6, -0.26], [-0.6, 0.26], [0.6, 0.26]]) b.add(box(0.04, 0.74, 0.04), DM.woodDark, xc + a, 0.37, ROOM_Z0 + 0.42 + c);
+  b.add(box(0.5, 0.14, 0.5), DM.woodDark, xc + 0.35, 0.64, ROOM_Z0 + 0.42);
+  col2(xc, ROOM_Z0 + 0.42, 1.34, 0.64, colList);
+  // things on the desk
+  b.add(box(0.32, 0.17, 0.12), DM.radioBody, xc - 0.38, 0.865, ROOM_Z0 + 0.3);
+  b.add(plane(0.3, 0.15), DM.radio, xc - 0.38, 0.865, ROOM_Z0 + 0.362);
+  b.add(cyl(0.008, 0.008, 0.36, 4), M.metalDark, xc - 0.38, 1.05, ROOM_Z0 + 0.3, 0, 0, 0.3);
+  b.add(cyl(0.06, 0.06, 0.32, 10), M.red, xc + 0.5, 0.94, ROOM_Z0 + 0.25);
+  b.add(cyl(0.065, 0.065, 0.04, 10), M.cream, xc + 0.5, 1.12, ROOM_Z0 + 0.25);
+  for (let i = 0; i < 4; i++) b.add(box(0.2, 0.03, 0.27), DM.cloth[(rr() * 7) | 0], xc + 0.1, 0.795 + i * 0.03, ROOM_Z0 + 0.32, rr() * 0.3);
+  b.add(box(0.12, 0.17, 0.02), M.metalDark, xc - 0.05, 0.86, ROOM_Z0 + 0.2, 0, -0.2);   // mirror stand
+  // lockers by the door wall
+  for (let i = 0; i < 4; i++) {
+    const lx = xc + 0.35 + i * 0.5;
+    b.add(box(0.48, 1.8, 0.48), DM.locker, lx, 0.9, -0.38);
+  }
+  col2(xc + 1.1, -0.38, 2.0, 0.5, colList);
+  // clothes line with towels and shirts
+  b.add(cyl(0.004, 0.004, 2.8, 3), M.metalDark, xc, 2.25, -2.9, 0, 0, Math.PI / 2);
+  for (let i = 0; i < 5; i++) { const w = 0.3 + rr() * 0.25; b.add(plane(w, 0.45 + rr() * 0.25), DM.cloth[(rr() * 7) | 0], xc - 1.1 + i * 0.55, 2.12 - rr() * 0.05, -2.9, rr() * 0.2); }
+  // basins under the lower bunks
+  for (const s of [-1, 1]) b.add(cyl(0.22, 0.17, 0.1, 12, true), s < 0 ? M.red : M.blue, xc + s * 1.9, 0.05, -3.0);
+  // poster above the left bunk, calendar by the door, clock above the lockers
+  b.add(plane(0.8, 0.6), DM.falls, xc - 2.39, 2.35, -4.2, Math.PI / 2);
+  b.add(plane(0.26, 0.34), M.calendar, xc - 0.7, 1.55, -0.105, Math.PI);
+  b.add(cyl(0.16, 0.16, 0.04, 14), M.metalDark, xc + 1.1, 2.45, -0.12, 0, Math.PI / 2);
+  b.add(plane(0.3, 0.3), M.clock, xc + 1.1, 2.45, -0.142, Math.PI);
+  // chairs pulled out from the desk
+  const cv = opts.chairs || [[xc - 0.35, ROOM_Z0 + 1.05, 0.5 + rr() * 0.6], [xc + 0.45, ROOM_Z0 + 1.1, -0.4 - rr() * 0.5]];
+  if (!opts.noChairs) cv.forEach(([x, z, r]) => chair(opts.chairB || b, x, z, r));
+  if (!opts.noClothes) foldedClothes(opts.clothB || b, xc - 0.05, ROOM_Z0 + 0.62, rr, 3);
+  fixture(b, xc, -2.6);
+  return xc;
+}
+
+function buildLevel2() {
+  if (L2.built) return; L2.built = true;
+  // corridor
+  d2B.add(plane(EAST_X - WEST_X, COR_Z1, 1.4), DM.floor, (WEST_X + EAST_X) / 2, 0.001, COR_Z1 / 2, 0, -Math.PI / 2);
+  d2B.add(plane(EAST_X - WEST_X, COR_Z1, 3), DM.ceil, (WEST_X + EAST_X) / 2, H2, COR_Z1 / 2, 0, Math.PI / 2);
+  wallBox(d2B, WEST_X - 0.1, -0.1, WEST_X + 0.1, COR_Z1 + 0.1);                          // west end wall
+  d2B.add(box(0.9, 2.1, 0.05), DM.door, WEST_X + 0.12, 1.05, COR_Z1 / 2, Math.PI / 2);   // washroom door (locked)
+  d2B.add(plane(0.5, 0.25), DM.washSign, WEST_X + 0.13, 2.35, COR_Z1 / 2, Math.PI / 2);
+  wallBox(d2B, WEST_X, COR_Z1 - 0.1, EAST_X, COR_Z1 + 0.1);                              // south wall
+  // north corridor wall with the doors of 201–203
+  let x = WEST_X;
+  for (const n of [201, 202, 203]) {
+    const dx = doorXOf(n);
+    wallBox(d2B, x, -0.1, dx - 0.45, 0.1); wallBox(d2B, dx - 0.45, -0.1, dx + 0.45, 0.1, 2.1, H2, null);
+    d2B.add(plane(0.34, 0.17), lam({ map: numberTex(n) }), dx, 2.32, 0.105);
+    for (const s of [-1, 1]) d2B.add(box(0.06, 2.1, 0.24), DM.doorFrame, dx + s * 0.48, 1.05, 0);
+    // shoe rack outside the door
+    d2B.add(box(0.8, 0.5, 0.3), DM.wood, dx + 1.0, 0.25, 0.27);
+    const rr = rng(n);
+    for (let i = 0; i < 6; i++) { if (n === 202 && i === 4) continue; d2B.add(box(0.11, 0.07, 0.24), DM.cloth[(rr() * 7) | 0], dx + 0.7 + (i % 3) * 0.22, 0.12 + Math.floor(i / 3) * 0.25 + 0.04, 0.27); }
+    col2(dx + 1.0, 0.27, 0.84, 0.34);
+    x = dx + 0.45;
+  }
+  wallBox(d2B, x, -0.1, EAST_X, 0.1);
+  // corridor dressing: roll-call board, slogans, extinguisher
+  d2B.add(box(1.3, 0.9, 0.03), DM.doorFrame, 1.2, 1.6, COR_Z1 - 0.12);
+  d2B.add(plane(1.2, 0.8, 0.5), DM.cork, 1.2, 1.6, COR_Z1 - 0.14, Math.PI);
+  d2B.add(plane(0.36, 0.45), DM.roll, 1.4, 1.62, COR_Z1 - 0.145, Math.PI);
+  d2B.add(plane(0.3, 0.38), M.notice, 0.9, 1.6, COR_Z1 - 0.145, Math.PI);
+  d2B.add(plane(0.84, 0.42), DM.safety, 4.6, 1.75, COR_Z1 - 0.12, Math.PI);
+  d2B.add(plane(0.84, 0.42), DM.curfew, 9.4, 1.75, COR_Z1 - 0.12, Math.PI);
+  d2B.add(plane(0.84, 0.42), DM.safety, -2.6, 1.75, COR_Z1 - 0.12, Math.PI);
+  d2B.add(cyl(0.08, 0.08, 0.5, 10), M.red, 7.0, 0.75, COR_Z1 - 0.2);
+  // lock-up signs taped beside the doors
+  for (const n of [201, 202, 203]) d2B.add(plane(0.34, 0.17), DM.lockSign, doorXOf(n) + 1.0, 1.55, 0.11);
+  for (let i = 0; i < 4; i++) fixture(d2B, -2.5 + i * 5, COR_Z1 / 2);
+  // rooms
+  room(d2B, 201, ['秀琴', '0347', '春美', '玉珠'], 201, { leftWall: true });
+  room(d2B, 202, ['美心', '麗卿', '淑芬', '月娥'], 202, { chairB: var202A, clothB: var202A });
+  room(d2B, 203, ['莉華', '碧霞', '素貞', '阿蘭'], 202, {});      // same seed: 203 is laid out exactly like 202
+  // 202 after it changes: chairs turned to face the door, the folded clothes spread out
+  { const xc = xcOf(202), rr = rng(9); chair(var202B, xc - 0.4, ROOM_Z0 + 1.2, Math.atan2(doorXOf(202) - (xc - 0.4), 0 - (ROOM_Z0 + 1.2))); chair(var202B, xc + 0.5, ROOM_Z0 + 1.25, Math.atan2(doorXOf(202) - (xc + 0.5), 0 - (ROOM_Z0 + 1.25))); spreadClothes(var202B, xc - 0.05, ROOM_Z0 + 0.42, rr); }
+  // the empty basketball net hanging from 202's bunk post
+  d2B.add(box(0.2, 0.32, 0.2), DM.net, xcOf(202) - 1.42, 1.2, -3.2);
+  // act-1 east end wall with a frosted window (removed when the corridor stretches)
+  wallBox(endB, EAST_X - 0.1, -0.1, EAST_X + 0.1, COR_Z1 + 0.1, 0, H2, END_COL);
+  endB.add(plane(1.0, 0.8), DM.frosted, EAST_X - 0.11, 1.8, COR_Z1 / 2, -Math.PI / 2);
+  // the stretched corridor: 204, 205, … (all doors ajar)
+  const EX1 = xcOf(203 + EXT_ROOMS) + 2.6;
+  extB.add(plane(EX1 - EAST_X, COR_Z1, 1.4), DM.floor, (EAST_X + EX1) / 2, 0.001, COR_Z1 / 2, 0, -Math.PI / 2);
+  extB.add(plane(EX1 - EAST_X, COR_Z1, 3), DM.ceil, (EAST_X + EX1) / 2, H2, COR_Z1 / 2, 0, Math.PI / 2);
+  wallBox(extB, EAST_X, COR_Z1 - 0.1, STAIR_X - 0.6, COR_Z1 + 0.1); wallBox(extB, STAIR_X + 0.6, COR_Z1 - 0.1, EX1, COR_Z1 + 0.1);
+  wallBox(extB, STAIR_X - 0.6, COR_Z1 - 0.1, STAIR_X + 0.6, COR_Z1 + 0.1, 2.2, H2, null);
+  extB.add(box(1.1, 2.2, 0.05), DM.door, STAIR_X, 1.1, COR_Z1 - 0.06);
+  extB.add(box(0.05, 0.3, 0.07), M.steel, STAIR_X + 0.38, 1.05, COR_Z1 - 0.1);
+  extB.add(plane(0.84, 0.42), DM.stairSign, STAIR_X, 2.5, COR_Z1 - 0.12, Math.PI);
+  col2(STAIR_X, COR_Z1 + 0.05, 1.2, 0.2);
+  wallBox(extB, EX1 - 0.1, -0.1, EX1 + 0.1, COR_Z1 + 0.1);
+  x = EAST_X;
+  for (let k = 0; k < EXT_ROOMS; k++) {
+    const n = 204 + k, dx = doorXOf(n);
+    wallBox(extB, x, -0.1, dx - 0.45, 0.1); wallBox(extB, dx - 0.45, -0.1, dx + 0.45, 0.1, 2.1, H2, null);
+    extB.add(plane(0.34, 0.17), lam({ map: numberTex(n) }), dx, 2.32, 0.105);
+    extB.add(plane(0.34, 0.17), DM.lockSign, dx + 1.0, 1.55, 0.11);
+    for (const s of [-1, 1]) extB.add(box(0.06, 2.1, 0.24), DM.doorFrame, dx + s * 0.48, 1.05, 0);
+    extB.add(box(0.86, 2.06, 0.04), DM.door, dx - 0.43 + Math.cos(1.2) * 0.43, 1.03, -Math.sin(1.2) * 0.43 - 0.02, 1.2);   // door left ajar
+    if (k % 2 === 0) fixture(extB, dx + 2.5, COR_Z1 / 2);
+    room(extB, n, ['美心', '莉華', '0347', '　'], 300 + k, { leftWall: k === 0 && false });
+    x = dx + 0.45;
+  }
+  wallBox(extB, x, -0.1, EX1, 0.1);
+  // scene assembly
+  const addParts = (bld, parent) => { for (const p of bld.build()) parent.add(new THREE.Mesh(p.geo, p.mat)); };
+  addParts(d2B, scene2);
+  L2.endG = new THREE.Group(); addParts(endB, L2.endG); scene2.add(L2.endG);
+  L2.extG = new THREE.Group(); addParts(extB, L2.extG); L2.extG.visible = false; scene2.add(L2.extG);
+  L2.varA = new THREE.Group(); addParts(var202A, L2.varA); scene2.add(L2.varA);
+  L2.varB = new THREE.Group(); addParts(var202B, L2.varB); L2.varB.visible = false; scene2.add(L2.varB);
+  // doors of 201–203 (hinged groups)
+  L2.doors = {};
+  for (const n of [201, 202, 203]) {
+    const g = new THREE.Group(), leaf = new THREE.Mesh(box(0.86, 2.06, 0.04), DM.door);
+    leaf.position.set(0.43, 1.03, 0); g.add(leaf);
+    const knob = new THREE.Mesh(box(0.05, 0.05, 0.08), M.steel); knob.position.set(0.76, 1.0, 0.03); g.add(knob);
+    g.position.set(doorXOf(n) - 0.43, 0, 0); scene2.add(g); L2.doors[n] = g; L2.doorT[n] = L2.open[n] ? 1 : 0;
+    DOOR_COL2[n] = [doorXOf(n) - 0.45, -0.1, doorXOf(n) + 0.45, 0.1];
+  }
+  // the basketball on your upper bunk in 201
+  L2.ball = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 8), DM.ball);
+  L2.ball.position.set(xcOf(201) - 1.75, 1.72, -4.8); scene2.add(L2.ball);
+  // steam over 美心's cup in 203
+  L2.cup203 = new THREE.Vector3(xcOf(203) + 0.25, 0.83, ROOM_Z0 + 0.45);
+  { const c = new THREE.Mesh(cyl(0.04, 0.035, 0.09, 10), DM.white); c.position.copy(L2.cup203); scene2.add(c); }
+  { const c = new THREE.Mesh(cyl(0.04, 0.035, 0.09, 10), DM.white); c.position.set(xcOf(202) + 0.25, 0.83, ROOM_Z0 + 0.45); scene2.add(c); L2.cup202 = c; }
+  L2.steam = [];
+  const steamMat = new THREE.MeshBasicMaterial({ color: 0xeeeeee, transparent: true, opacity: 0.18, depthWrite: false });
+  for (let i = 0; i < 3; i++) { const s = new THREE.Mesh(plane(0.07, 0.12), steamMat.clone()); s.userData.t = i / 3; scene2.add(s); L2.steam.push(s); }
+  // lights
+  L2.amb = new THREE.AmbientLight(0x9cc3cc, 0.45); scene2.add(L2.amb);
+  L2.pool = []; for (let i = 0; i < 7; i++) { const l = new THREE.PointLight(0xdcf5ff, 0, 7.5, 1.2); scene2.add(l); L2.pool.push(l); }
+  // interactables
+  const hit = (type, x, y, z, w, h, d, data = {}) => { const m = new THREE.Mesh(box(w, h, d), M.hit); m.position.set(x, y, z); m.userData = { type, ...data }; scene2.add(m); hits2.push(m); return m; };
+  for (const n of [202, 203]) hit('door', doorXOf(n), 1.05, 0.1, 0.9, 2.1, 0.3, { n });
+  hit('washroom', WEST_X + 0.15, 1.05, COR_Z1 / 2, 0.3, 2.1, 0.9);
+  hit('roll', 1.2, 1.6, COR_Z1 - 0.2, 1.2, 0.8, 0.2);
+  for (const n of [201, 202, 203]) {
+    const xc = xcOf(n);
+    for (const s of [-1, 1]) hit('ladder', xc + s * 1.9, 0.9, -3.2, 0.5, 1.8, 0.3, { n, bx: xc + s * 1.9 });
+    hit('radio', xc - 0.38, 0.86, ROOM_Z0 + 0.32, 0.36, 0.22, 0.2, { n });
+    hit('locker', xc + 0.35, 0.9, -0.62, 0.5, 1.8, 0.1, { n });
+  }
+  hit('cup', L2.cup202.position.x, 0.86, L2.cup202.position.z, 0.2, 0.2, 0.2, { n: 202 });
+  hit('cup', L2.cup203.x, 0.86, L2.cup203.z, 0.2, 0.2, 0.2, { n: 203 });
+  hit('net', xcOf(202) - 1.42, 1.2, -3.2, 0.3, 0.4, 0.3);
+  hit('note203', xcOf(203) - 1.9, 0.62, -5.0, 0.6, 0.2, 0.4);
+  hit('letter', xcOf(201) + 0.1, 0.82, ROOM_Z0 + 0.32, 0.3, 0.12, 0.3);
+  L2.ballHit = hit('ball', L2.ball.position.x, L2.ball.position.y, L2.ball.position.z, 0.34, 0.34, 0.34);
+  hit('stairs', STAIR_X, 1.1, COR_Z1 - 0.2, 1.1, 2.2, 0.3);
+  // a folded note on 莉華's pillow (203, lower-left bed)
+  { const nm = new THREE.Mesh(plane(0.16, 0.11), DM.white); nm.position.set(xcOf(203) - 1.9, 0.62, -5.0); nm.rotation.set(-Math.PI / 2, 0, 0.3); scene2.add(nm); L2.noteMesh = nm; }
+}
+
+/* ---------- notes (pixelated handwriting on paper) ---------- */
+function showNote(lines, sign, after) {
+  const cv = $('noteCanvas'), g = cv.getContext('2d'), W = cv.width, H = cv.height, r = rng(lines.join('').length);
+  g.fillStyle = '#e3d6b0'; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 6; i++) { const x = r() * W, y = r() * H, rr = 8 + r() * 26, gr = g.createRadialGradient(x, y, 0, x, y, rr); gr.addColorStop(0, 'rgba(130,95,40,0.14)'); gr.addColorStop(1, 'rgba(130,95,40,0)'); g.fillStyle = gr; g.fillRect(x - rr, y - rr, rr * 2, rr * 2); }
+  g.strokeStyle = 'rgba(70,100,150,0.35)'; for (let y = 22; y < H; y += 16) { g.beginPath(); g.moveTo(8, y + 0.5); g.lineTo(W - 8, y + 0.5); g.stroke(); }
+  g.fillStyle = 'rgba(160,40,30,0.4)'; g.fillRect(22, 0, 1, H);
+  g.fillStyle = 'rgba(28,34,72,0.9)'; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+  lines.forEach((l, i) => { g.font = `11px ${SERIF}`; g.save(); g.translate(30, 19 + i * 16); g.rotate(-0.015 + r() * 0.02); g.fillText(l, 0, 0); g.restore(); });
+  if (sign) { g.textAlign = 'right'; g.font = `11px ${SERIF}`; g.fillText(sign, W - 14, 19 + lines.length * 16 + 4); }
+  const d = g.getImageData(0, 0, W, H); for (let i = 0; i < d.data.length; i += 4) { const n = (r() - 0.5) * 18; d.data[i] += n; d.data[i + 1] += n; d.data[i + 2] += n * 0.8; } g.putImageData(d, 0, 0);
+  $('note').classList.add('show'); G.busy = true; L2.note = after || (() => { });
+  noiseHit({ type: 'highpass', f: 2500, peak: 0.08, a: 0.02, dec: 0.15 });
+}
+function closeNote() {
+  if (!L2.note) return;
+  $('note').classList.remove('show'); G.busy = false; const f = L2.note; L2.note = null; f();
+}
+$('note').addEventListener('pointerdown', (e) => { e.preventDefault(); if (LEVEL === 2) closeNote(); });
+function sayLine(text, dur = 2.6) { ui.sub.textContent = text; ui.sub.style.opacity = 1; clearTimeout(sayLine.t); sayLine.t = setTimeout(() => { ui.sub.style.opacity = 0; }, dur * 1000); }
+
+/* ---------- sounds: guitar & clapping in a neighbouring room, radio, ball, drips ---------- */
+const GUITAR = { G: [98, 123.47, 146.83, 196, 246.94, 392], C: [130.81, 164.81, 196, 261.63, 329.63], D: [146.83, 220, 293.66, 369.99], Em: [82.41, 123.47, 164.81, 196, 246.94, 329.63] };
+const SONG = ['G', 'C', 'D', 'G', 'Em', 'C', 'D', 'G'];
+const HUM = [392, 440, 493.88, 587.33, 493.88, 440, 392, 329.63, 392, 440, 392, 329.63, 293.66, 329.63, 392, 392];
+function buildStrums() {
+  const ctx = S.ctx, sr = ctx.sampleRate, out = {};
+  for (const [name, fs] of Object.entries(GUITAR)) {
+    const len = Math.floor(sr * 1.4), buf = ctx.createBuffer(1, len, sr), d = buf.getChannelData(0);
+    fs.forEach((f, si) => {   // Karplus–Strong plucked strings, strummed 14 ms apart
+      const N = Math.round(sr / f), y = new Float32Array(len), off = Math.floor(si * 0.014 * sr);
+      for (let i = 0; i < N; i++) y[i] = Math.random() * 2 - 1;
+      for (let i = N; i < len; i++) y[i] = 0.4985 * (y[i - N] + y[i - N - 1]);
+      for (let i = 0; i + off < len; i++) d[i + off] += y[i] * 0.16;
+    });
+    out[name] = buf;
+  }
+  return out;
+}
+function initL2Audio() {
+  if (!S.ctx || L2.audio) return;
+  const ctx = S.ctx, A = L2.audio = {};
+  A.strums = buildStrums();
+  // music bus: muffled through walls, panned toward the room it comes from
+  A.bus = ctx.createGain(); A.bus.gain.value = 0;
+  A.lp = ctx.createBiquadFilter(); A.lp.type = 'lowpass'; A.lp.frequency.value = 800;
+  A.pan = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
+  A.bus.connect(A.lp).connect(A.pan).connect(S.master);
+  // radio: AM hiss + a faint far-away tune
+  A.radio = ctx.createGain(); A.radio.gain.value = 0;
+  const rb = ctx.createBiquadFilter(); rb.type = 'bandpass'; rb.frequency.value = 1700; rb.Q.value = 0.9;
+  const rs = ctx.createBufferSource(); rs.buffer = S.white; rs.loop = true; rs.start();
+  const rsg = ctx.createGain(); rsg.gain.value = 0.25; rs.connect(rb).connect(rsg).connect(A.radio);
+  A.radioTone = ctx.createGain(); A.radioTone.gain.value = 0.05; A.radioTone.connect(rb);
+  A.radio.connect(S.master);
+  L2.nextStrum = ctx.currentTime + 0.3; L2.step = 0;
+}
+function scheduleMusic() {
+  const A = L2.audio, ctx = S.ctx; if (!A) return;
+  const eighth = 60 / 84 / 2;
+  while (L2.nextStrum < ctx.currentTime + 0.3) {
+    const t = L2.nextStrum, st = L2.step, bar = Math.floor(st / 8) % SONG.length, pos = st % 8;
+    const pattern = [1, 0, 1, 0.55, 0, 0.55, 1, 0.55];
+    if (pattern[pos]) {
+      const s = ctx.createBufferSource(); s.buffer = A.strums[SONG[bar]]; s.playbackRate.value = 1 + (Math.random() - 0.5) * 0.004;
+      const g = ctx.createGain(); g.gain.value = pattern[pos] * 0.9; s.connect(g).connect(A.bus); s.start(t);
+    }
+    if (pos === 2 || pos === 6) {   // hand claps on 2 and 4, a few people slightly out of time
+      for (let k = 0; k < 3; k++) {
+        const src = ctx.createBufferSource(); src.buffer = S.white; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1100 + k * 400; f.Q.value = 1.2;
+        const g = ctx.createGain(); const tt = t + k * 0.012 + Math.random() * 0.01; g.gain.setValueAtTime(0.0001, tt); g.gain.linearRampToValueAtTime(0.35, tt + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, tt + 0.07);
+        src.connect(f).connect(g).connect(A.bus); src.start(tt, Math.random()); src.stop(tt + 0.1);
+      }
+    }
+    if (pos % 2 === 0) {   // a hummed tune (several voices, no words)
+      const note = HUM[(Math.floor(st / 2)) % HUM.length];
+      for (const det of [1, 1.004, 0.997]) {
+        const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = note * det;
+        const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 650; f.Q.value = 1.5;
+        const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.05, t + 0.06); g.gain.setValueAtTime(0.05, t + eighth * 1.6); g.gain.exponentialRampToValueAtTime(0.0001, t + eighth * 2);
+        o.connect(f).connect(g).connect(A.bus); o.start(t); o.stop(t + eighth * 2 + 0.05);
+      }
+      // the radio plays the same tune, thin and distant
+      const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = note;
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.3, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + eighth * 1.8);
+      o.connect(g).connect(A.radioTone); o.start(t); o.stop(t + eighth * 2);
+    }
+    L2.nextStrum += eighth; L2.step++;
+  }
+}
+const sfx2 = {
+  knock() { for (let i = 0; i < 3; i++) { noiseHit({ type: 'lowpass', f: 520, peak: 0.55, dec: 0.07, when: i * 0.24 }); tone({ f: 130, peak: 0.2, dec: 0.09, when: i * 0.24 }); } },
+  murmur() { noiseHit({ f: 380, f2: 520, q: 3, peak: 0.12, a: 0.08, dec: 0.5 }); noiseHit({ f: 600, f2: 420, q: 3, peak: 0.06, a: 0.05, dec: 0.4, when: 0.35 }); },
+  bounce(sp) { if (!S.ctx) return; const dest = spatialDest(sp); tone({ f: 72, peak: 0.5 * sp.vol, dec: 0.12, f2: 52, dest }); noiseHit({ type: 'lowpass', f: 380, peak: 0.35 * sp.vol, dec: 0.06, dest }); noiseHit({ type: 'lowpass', f: 300, peak: 0.12 * sp.vol, dec: 0.08, when: 0.13, dest }); },
+  drip(sp) { if (!S.ctx) return; const dest = spatialDest(sp); tone({ f: 1400 + Math.random() * 500, f2: 700, peak: 0.08 * sp.vol, dec: 0.12, dest }); },
+  slam(sp) { if (!S.ctx) return; const dest = spatialDest(sp); noiseHit({ type: 'lowpass', f: 260, peak: 0.6 * sp.vol, dec: 0.25, dest }); tone({ f: 60, peak: 0.25 * sp.vol, dec: 0.3, dest }); },
+};
+
+/* ---------- start / checkpoints ---------- */
+function startLevel2(cp) {
+  buildLevel2();
+  LEVEL = 2; G.ended = false; G.busy = false; G.seated = false; L2.ended = false;
+  scene2.add(camera);
+  if (tray.parent === camera) camera.remove(tray);
+  ui.eat.style.display = 'none';
+  setGain(S.hum, 0.35, 0.3); setGain(S.crowd, 0, 0.1);
+  initL2Audio();
+  G.pos.set(xcOf(201) - 1.5 + 0.6, 0, 1.3); G.yaw = -Math.PI / 2; G.pitch = 0; G.vx = G.vz = 0;
+  L2.phase = 'k202'; setObjective('去 202 找美心<small>她們說好吃完飯一起去打籃球</small>');
+  if (cp === 'l2-203' || cp === 'l2-stairs') {
+    L2.answered202 = true; L2.open[202] = true; L2.doorT[202] = 1; L2.phase = 'k203';
+    setObjective('去 203 找莉華<small>美心的紙條說她們先去 203</small>');
+    G.pos.set(doorXOf(202) + 1.2, 0, 1.3);
+  }
+  if (cp === 'l2-stairs') {
+    L2.open[203] = true; L2.doorT[203] = 1; L2.entered203 = true; L2.changed202 = true; L2.varA.visible = false; L2.varB.visible = true;
+    G.pos.set(doorXOf(201) + 0.3, 0, 1.0);
+    takeBall(true);
+  }
+  for (const n of [201, 202, 203]) L2.doors[n].rotation.y = L2.doorT[n] * 1.6;
+  for (const n of [202, 203]) if (L2.open[n]) { const i = hits2.findIndex(h => h.userData.type === 'door' && h.userData.n === n); if (i >= 0) hits2.splice(i, 1); }
+  setTimeout(() => toast('看著東西按 E（手機按「互動」）。梯子可以爬上上舖。', 4), 1200);
+}
+function takeBall(silent) {
+  L2.phase = 'stairs'; L2.holding = true;
+  L2.ball.parent && L2.ball.parent.remove(L2.ball); camera.add(L2.ball); L2.ball.position.set(0.22, -0.2, -0.5);
+  { const i = hits2.indexOf(L2.ballHit); if (i >= 0) hits2.splice(i, 1); }
+  L2.extension = true; L2.extG.visible = true; L2.endG.visible = false; END_COL.length = 0;
+  if (L2.audio) setGain(L2.audio.bus, 0, 0.02);
+  if (!silent) { L2.flickT = 1.8; noiseHit({ type: 'lowpass', f: 300, peak: 0.4, dec: 0.3 }); }
+  setObjective('跟著球聲，找到樓梯間<small>她們好像已經在籃球場了</small>');
+}
+
+/* ---------- interaction ---------- */
+function roomOf(x, z) { if (z > -0.1) return null; const n = 201 + Math.round(x / PITCH); return n; }
+function label2(h) {
+  const u = h.userData, n = u.n;
+  switch (u.type) {
+    case 'door':
+      if (L2.open[n]) return null;
+      if (n === 202) return L2.answered202 ? '開門' : '敲門（202）';
+      if (n === 203) return L2.phase === 'k202' || L2.phase === 's202' ? '203（莉華的寢室）' : (L2.knocked203 ? '開門（門沒鎖）' : '敲門（203）');
+      return null;
+    case 'washroom': return '盥洗室';
+    case 'roll': return '晚間點名表';
+    case 'ladder': return L2.onBunk ? null : '爬上上舖';
+    case 'radio': return L2.radioOn[n] ? '關掉收音機' : '收音機';
+    case 'locker': return n === 201 ? '妳的鐵櫃' : n === 202 ? '美心的鐵櫃' : '莉華的鐵櫃';
+    case 'cup': return n === 202 ? (L2.phase === 's202' ? '美心的茶杯（下面壓著紙）' : '美心的茶杯') : '桌上的杯子';
+    case 'net': return '掛籃球的網袋';
+    case 'note203': return L2.phase === 's203' ? '枕頭上的紙條' : (L2.phase === 'g201' || L2.phase === 'stairs' ? '莉華的枕頭' : null);
+    case 'letter': return '家裡寄來的信';
+    case 'ball': return L2.phase === 'g201' ? '拿起籃球' : '籃球';
+    case 'stairs': return L2.extension ? '推開樓梯間的門' : null;
+  }
+  return null;
+}
+function interact2() {
+  if (L2.note) { closeNote(); return; }
+  if (G.busy || L2.ended) return;
+  const h = L2.curHit;
+  // up on a bunk: use what you are looking at, otherwise climb down
+  if (L2.onBunk && !(h && label2(h) && h.userData.type !== 'ladder')) { climbDown(); return; }
+  if (!h) return;
+  const u = h.userData, n = u.n;
+  if (u.type === 'door' && !L2.open[n]) {
+    if (n === 202) {
+      if (!L2.answered202) {
+        sfx2.knock(); G.busy = true;
+        setTimeout(() => { sfx2.murmur(); sayLine('（202 房內）……請進。', 2.8); L2.answered202 = true; G.busy = false; }, 1500);
+      } else { openDoor2(202); L2.phase = 's202'; setObjective('美心不在……<small>看看房間裡</small>'); }
+    } else if (n === 203) {
+      if (L2.phase === 'k202' || L2.phase === 's202') { toast('先去 202 找美心。', 2); return; }
+      if (!L2.knocked203) { sfx2.knock(); G.busy = true; setTimeout(() => { toast('沒有人回應。', 2.5); L2.knocked203 = true; G.busy = false; }, 1800); }
+      else { openDoor2(203); L2.phase = 's203'; setObjective('莉華也不在<small>看看房間裡</small>'); }
+    }
+  } else if (u.type === 'washroom') { sfx.rattle(); toast('盥洗室的門從裡面鎖著。裡面有水聲。', 3); }
+  else if (u.type === 'roll') {
+    showNote(['晚間點名表', '201　秀琴 ✓　春美 ✓　玉珠 ✓　0347 未歸', '202　麗卿 ✓　淑芬 ✓　月娥 ✓　美心 未歸', '203　碧霞 ✓　素貞 ✓　阿蘭 ✓　莉華 未歸', '', '　　　　22:00 熄燈　舍監查房'], null);
+  } else if (u.type === 'ladder') { climbUp(u.bx, n); }
+  else if (u.type === 'radio') {
+    L2.radioOn[n] = !L2.radioOn[n]; sfx.click(); toast(L2.radioOn[n] ? '收音機打開了。' : '收音機關掉了。', 1.8);
+  } else if (u.type === 'locker') {
+    sfx.rattle();
+    toast(n === 201 ? '妳的鐵櫃。運動服不在裡面——妳已經穿在身上了。' : n === 202 ? '美心的鐵櫃。運動服和球鞋都不在。' : '莉華的鐵櫃。運動服也不在。', 3.5);
+  } else if (u.type === 'cup') {
+    if (n === 202 && L2.phase === 's202') {
+      sfx.clink(0, 0.5);
+      showNote(['我們先去 203 叫莉華。', '妳換好衣服就過來。'], '——美心', () => { L2.phase = 'k203'; setObjective('去 203 找莉華<small>美心的紙條說她們先去 203</small>'); });
+    } else if (n === 203) toast('美心的杯子。……還是溫的。', 3);
+    else toast('茶已經涼了。', 2);
+  } else if (u.type === 'net') toast('掛籃球的網袋，空的。', 2.5);
+  else if (u.type === 'note203' && L2.phase === 's203') {
+    L2.noteMesh.visible = false;
+    showNote(['球在妳床上。'], null, () => {
+      setTimeout(() => toast('……這筆跡，好像是妳自己的。', 3.5), 400);
+      L2.phase = 'g201'; setObjective('回 201，看看妳的床<small>左邊上舖，名條寫著 0347</small>');
+    });
+  } else if (u.type === 'letter') {
+    showNote(['阿女：', '天冷了，衫褲著穿較燒咧。', '工廠若是傷辛苦就轉來，', '厝內攏好，免煩惱。'], '阿母　十一月廿日');
+  } else if (u.type === 'ball') {
+    if (L2.phase === 'g201') takeBall(false); else toast('一顆籃球。', 1.5);
+  } else if (u.type === 'stairs' && L2.extension) finishLevel2();
+}
+function openDoor2(n) {
+  L2.open[n] = true; sfx.creak();
+  const i = hits2.findIndex(h => h.userData.type === 'door' && h.userData.n === n); if (i >= 0) hits2.splice(i, 1);
+}
+function climbUp(bx, n) {
+  L2.onBunk = { bx, n, from: G.pos.clone() }; L2.climbT = 0;
+  for (let i = 0; i < 3; i++) noiseHit({ type: 'lowpass', f: 900, peak: 0.2, dec: 0.05, when: i * 0.2 });
+  G.yaw = 0; G.pitch = -0.35;
+}
+function climbDown() {
+  const o = L2.onBunk; L2.onBunk = null; G.pos.set(o.bx, 0, -2.75); G.yaw = Math.PI; G.pitch = 0;
+  for (let i = 0; i < 3; i++) noiseHit({ type: 'lowpass', f: 900, peak: 0.2, dec: 0.05, when: i * 0.2 });
+}
+function finishLevel2() {
+  L2.ended = true; G.busy = true; sfx.creak();
+  if (L2.audio) setGain(L2.audio.radio, 0, 0.1);
+  setTimeout(() => { ui.fade.style.opacity = 1; }, 600);
+  setTimeout(() => {
+    setGain(S.hum, 0, 0.2); document.exitPointerLock?.();
+    $('endEyebrow').textContent = 'LEVEL 02 · DORMITORY';
+    $('endTitle').textContent = '第二關　完成';
+    $('endText').textContent = '晚間活動時間還沒結束。';
+    $('stats').textContent = '美心、莉華、0347　點名表上，三個人都還是「未歸」';
+    $('nextBtn').style.display = 'none';
+    ui.end.style.display = 'flex'; ui.hud.style.display = 'none'; G.ended = true;
+  }, 3600);
+}
+
+/* ---------- per-frame ---------- */
+const ray2 = new THREE.Raycaster(); ray2.far = 2.3;
+function collide2(p) {
+  const lists = [COL2, END_COL];
+  const dl = []; for (const n of [201, 202, 203]) if (!L2.open[n]) dl.push(DOOR_COL2[n]);
+  lists.push(dl);
+  for (let it = 0; it < 2; it++) for (const list of lists) for (const b of list) {
+    const cx = Math.max(b[0], Math.min(p.x, b[2])), cz = Math.max(b[1], Math.min(p.z, b[3]));
+    const dx = p.x - cx, dz = p.z - cz, d2 = dx * dx + dz * dz;
+    if (d2 < RADIUS * RADIUS && d2 > 1e-8) { const d = Math.sqrt(d2), push = RADIUS - d; p.x += dx / d * push; p.z += dz / d * push; }
+  }
+}
+function update2(dt) {
+  G.time += dt; L2.t += dt;
+  preUpdate(dt);
+  // --- walking (same feel as level 1) ---
+  if (!L2.onBunk && !G.busy && !L2.ended) {
+    fwd.set(-Math.sin(G.yaw), 0, -Math.cos(G.yaw)); right.set(Math.cos(G.yaw), 0, -Math.sin(G.yaw));
+    let mx = 0, mz = 0, sp = (keys.ShiftLeft || keys.ShiftRight) ? 3.6 : 2.3;
+    if (keys.KeyW || keys.ArrowUp) { mx += fwd.x; mz += fwd.z; }
+    if (keys.KeyS || keys.ArrowDown) { mx -= fwd.x; mz -= fwd.z; }
+    if (keys.KeyD || keys.ArrowRight) { mx += right.x; mz += right.z; }
+    if (keys.KeyA || keys.ArrowLeft) { mx -= right.x; mz -= right.z; }
+    let len = Math.hypot(mx, mz);
+    if (len === 0 && joy.m > 0.08) { mx = fwd.x * -joy.y + right.x * joy.x; mz = fwd.z * -joy.y + right.z * joy.x; len = Math.hypot(mx, mz); sp = joy.m > 0.95 ? 3.6 : 2.4 * Math.min(1, joy.m / 0.9); }
+    const tx = len > 0 ? mx / len * sp : 0, tz = len > 0 ? mz / len * sp : 0, ka = 1 - Math.exp(-dt * 9);
+    G.vx = (G.vx || 0) + (tx - (G.vx || 0)) * ka; G.vz = (G.vz || 0) + (tz - (G.vz || 0)) * ka;
+    const spd = Math.hypot(G.vx, G.vz); G.spd = spd;
+    if (spd > 0.02) { G.pos.x += G.vx * dt; G.pos.z += G.vz * dt; G.bob += dt * spd * 2.6; G.stepT -= dt * spd; if (G.stepT <= 0) { G.stepT = 1.5; sfx.step(); } }
+    collide2(G.pos);
+    camera.position.set(G.pos.x, EYE + Math.sin(G.bob) * 0.03 * CFG.bob, G.pos.z);
+  } else { G.vx = G.vz = G.spd = 0; }
+  if (L2.onBunk) {
+    L2.climbT = Math.min(1, L2.climbT + dt * 2.2); const t = L2.climbT * L2.climbT * (3 - 2 * L2.climbT), o = L2.onBunk;
+    camera.position.set(o.from.x + (o.bx - o.from.x) * t, EYE + (2.02 - EYE) * t, o.from.z + (-3.95 - o.from.z) * t);
+  }
+  camera.rotation.set(G.pitch, G.yaw, 0);
+  // --- doors ---
+  for (const n of [201, 202, 203]) {
+    const tgt = L2.open[n] ? 1 : 0;
+    if (L2.doorT[n] !== tgt) { L2.doorT[n] += Math.sign(tgt - L2.doorT[n]) * dt / 1.4; L2.doorT[n] = Math.max(0, Math.min(1, L2.doorT[n])); const e = 1 - Math.pow(1 - L2.doorT[n], 3); L2.doors[n].rotation.y = e * 1.6; }
+  }
+  // --- where the player is: story triggers ---
+  const rNow = roomOf(camera.position.x, camera.position.z);
+  if (rNow !== L2.curRoom) { if (L2.curRoom) L2.lastRoom = L2.curRoom; L2.curRoom = rNow; }
+  if (rNow === 203 && L2.phase === 's203' && !L2.entered203) { L2.entered203 = true; }
+  if (L2.entered203 && !L2.changed202 && rNow !== 202) { L2.changed202 = true; L2.varA.visible = false; L2.varB.visible = true; L2.radioOn[202] = true; }
+  // the singing is always in the room next to you (or the one you just left)
+  if (!L2.extension) {
+    let mr = 203;
+    if (rNow === 203) mr = 202; else if (rNow === 202) mr = L2.entered203 ? 201 : 203; else if (rNow === 201) mr = 202;
+    else if (L2.lastRoom === 203) mr = 202; else if (L2.lastRoom === 202) mr = L2.entered203 ? 201 : 203;
+    L2.musicRoom = mr;
+  }
+  // --- lights: the nearest fixtures, with flicker ---
+  let lv = 1;
+  if (L2.flickT > 0) { L2.flickT -= dt; lv = Math.random() < 0.5 ? 0.12 : 1; }
+  else { L2.blipT -= dt; if (L2.blipT <= 0) { L2.blipT = 10 + Math.random() * 14; L2.flickT = 0.25 + Math.random() * 0.3; } }
+  L2.amb.intensity = 0.08 + 0.37 * lv;   // dim dormitory
+  M.tube.color.copy(TUBE_OFF).lerp(TUBE_ON, lv);
+  scene2.fog.color.copy(D_FOG_OFF).lerp(D_FOG_ON, lv); scene2.background.copy(scene2.fog.color);
+  {
+    const cx = camera.position.x, cz = camera.position.z;
+    const near = FIXT2.filter(([x]) => Math.abs(x - cx) < 14 && (L2.extension || x < EAST_X)).map(f => [f, Math.hypot(f[0] - cx, f[1] - cz)]).sort((a, b) => a[1] - b[1]);
+    L2.pool.forEach((l, i) => {
+      const f = near[i]; if (!f) { l.intensity = 0; return; }
+      l.position.set(f[0][0], H2 - 0.2, f[0][1]); l.intensity = 2.5 * lv * Math.max(0, Math.min(1, (9 - f[1]) / 3));
+    });
+  }
+  // --- steam over 美心's warm cup in 203 ---
+  for (const s of L2.steam) {
+    s.userData.t = (s.userData.t + dt * 0.35) % 1; const t = s.userData.t;
+    s.position.set(L2.cup203.x + Math.sin(t * 6 + s.id) * 0.02, L2.cup203.y + 0.06 + t * 0.3, L2.cup203.z); s.lookAt(camera.position);
+    s.material.opacity = 0.2 * Math.sin(t * Math.PI); s.visible = L2.phase !== 'k202' && L2.phase !== 's202';
+  }
+  if (L2.holding) L2.ball.position.y = -0.2 + Math.sin(L2.t * 2) * 0.005;
+  // --- audio ---
+  if (S.ctx && L2.audio) {
+    const A = L2.audio;
+    if (!L2.extension) {
+      scheduleMusic();
+      const mx = xcOf(L2.musicRoom), mz = -2.6, sp = spatial(mx, mz), inside = rNow === L2.musicRoom;
+      A.lp.frequency.setTargetAtTime(inside ? 4000 : 700, S.ctx.currentTime, 0.1);
+      if (A.pan.pan) A.pan.pan.setTargetAtTime(sp.pan * 0.8, S.ctx.currentTime, 0.1);
+      setGain(A.bus, Math.min(0.9, 0.12 + sp.vol * 1.1), 0.25);
+    } else setGain(A.bus, 0, 0.05);
+    const rad = rNow && L2.radioOn[rNow] && (rNow === 202 || rNow === 203) ? 0.05 : 0;
+    setGain(A.radio, rad, 0.2);
+    // ball bouncing somewhere past the stairwell door
+    if (L2.extension && !L2.ended) {
+      L2.dribbleT -= dt;
+      if (L2.dribbleT <= 0) { L2.dribbleT = 0.62 + (Math.random() < 0.15 ? 0.6 : 0); const sp = spatial(STAIR_X, COR_Z1 + 2.5); sp.vol = Math.max(sp.vol, 0.08); sfx2.bounce(sp); }
+      L2.doorSlamT -= dt; if (L2.doorSlamT <= 0) { L2.doorSlamT = 18 + Math.random() * 20; sfx2.slam(spatial(camera.position.x + (Math.random() < 0.5 ? -1 : 1) * (12 + Math.random() * 10), -1)); }
+    }
+    L2.dripT -= dt; if (L2.dripT <= 0) { L2.dripT = 1.5 + Math.random() * 3; sfx2.drip(spatial(WEST_X - 1, COR_Z1 / 2)); }
+    // wall clocks tick (the one in the room you're in, or the nearest door)
+    G.sec += dt; const si = Math.floor(G.sec);
+    if (si !== G.lastSec) { G.lastSec = si; const n = rNow || (201 + Math.max(0, Math.round(camera.position.x / PITCH))); const sp = spatial(xcOf(n) + 1.1, -0.15); sfx.tick((si & 1) === 0, 0.25 + sp.vol * (rNow ? 1.6 : 0.6), sp.pan, rNow ? 0.9 : 0.3); }
+  }
+  // --- interaction prompt ---
+  L2.curHit = null; let lab = null;
+  if (!G.busy) {
+    camera.updateMatrixWorld();
+    ray2.setFromCamera(center, camera);
+    const r = ray2.intersectObjects(hits2, false);
+    if (r.length) { L2.curHit = r[0].object; lab = label2(L2.curHit); }
+    if (L2.onBunk) lab = lab ? lab : null;
+  }
+  if (L2.onBunk && !lab) { ui.prompt.innerHTML = `<span class="key">${MOBILE ? '互動' : 'E'}</span>下來`; ui.prompt.style.opacity = 1; }
+  else if (lab) { ui.prompt.innerHTML = `<span class="key">${MOBILE ? '互動' : 'E'}</span>${lab}`; ui.prompt.style.opacity = 1; }
+  else ui.prompt.style.opacity = 0;
+  if (MOBILE) { tui.act.classList.toggle('ready', !!lab || !!L2.onBunk || !!L2.note); tui.act.textContent = L2.note ? '收起' : (L2.onBunk && !lab ? '下來' : '互動'); tui.eat.classList.remove('show'); }
+  if (toastT > 0) { toastT -= dt; if (toastT <= 0) ui.toast.style.opacity = 0; }
+}
+window.__kepz.l2 = { L2, start: startLevel2, hit(type, key, val) { L2.curHit = hits2.find(h => h.userData.type === type && (key ? h.userData[key] === val : true)); interact2(); }, step(n, dt) { for (let i = 0; i < n; i++) update2(dt); }, pose(x, z, yaw, pitch = 0) { G.pos.set(x, 0, z); G.yaw = yaw; G.pitch = pitch; camera.position.set(x, EYE, z); camera.rotation.set(pitch, yaw, 0); } };

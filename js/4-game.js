@@ -139,15 +139,56 @@ document.querySelectorAll('[data-res]').forEach(b => b.addEventListener('click',
   RES_H = +b.dataset.res; resize();
   document.querySelectorAll('[data-res]').forEach(x => x.classList.toggle('on', x === b));
 }));
+/* ---------- level select (visible on the title card) ---------- */
+const CHECKPOINTS = [
+  ['l1', '第一關　食堂｜開場（打卡上班）'],
+  ['l1-eat', '第一關　食堂｜吃飯中'],
+  ['l1-b3', '第一關　食堂｜第三次熄燈前'],
+  ['l1-out', '第一關　食堂｜打卡下班'],
+  ['l2', '第二關　宿舍｜開場（走廊）'],
+  ['l2-203', '第二關　宿舍｜去 203 找莉華'],
+  ['l2-stairs', '第二關　宿舍｜拿到籃球之後'],
+];
+const levelSel = $('levelSel');
+levelSel.innerHTML = CHECKPOINTS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+{ const h = (location.hash || '').replace('#', '').replace(/^level-1/, 'l1').replace(/^level-2/, 'l2'); if (CHECKPOINTS.some(c => c[0] === h)) levelSel.value = h; }
+function syncTitle() {
+  const two = levelSel.value.startsWith('l2');
+  $('lvTitle').textContent = two ? '第二關　宿舍　19:00' : '第一關　食堂　19:00';
+  $('lvLede').innerHTML = two ? '吃過飯了。晚間活動時間，七點到九點半。<br>妳想找美心和莉華去打籃球。她們住 202 和 203。' : '晚班七點半開工。現在是七點，先打卡，再去放飯。<br>食堂裡，只剩你一個人。';
+}
+levelSel.addEventListener('change', syncTitle); syncTitle();
 $('startBtn').addEventListener('click', () => {
   audioInit(); unlockSpeech(); ui.start.style.display = 'none'; ui.hud.style.display = 'block';
   document.body.classList.add('playing');
   G.started = true; G.running = true;
   if (!MOBILE) requestLock();
+  const cp = levelSel.value;
+  setTimeout(() => toast(MOBILE ? '左邊拖曳走路　·　右邊拖曳轉頭' : (cp.startsWith('l2') ? 'E 互動' : 'E 互動　·　按住滑鼠左鍵吃飯'), 4), 900);
+  if (cp.startsWith('l2')) { startLevel2(cp); return; }
   setGain(S.hum, 0.5, 0.5);
   setObjective('打卡上班<small>門右邊的打卡鐘</small>');
-  setTimeout(() => toast(MOBILE ? '左邊拖曳走路　·　右邊拖曳轉頭' : 'E 互動　·　按住滑鼠左鍵吃飯', 4), 900);
+  if (cp !== 'l1') applyCheckpoint1(cp);
 });
+// jump straight into a later point of level 1
+function applyCheckpoint1(cp) {
+  DOOR_ST.open = true; DOOR_ST.t = 1; doorL.rotation.y = 1.75; doorR.rotation.y = -1.75;
+  { const i = hits.indexOf(doorHit); if (i >= 0) hits.splice(i, 1); }
+  G.phase = 'goSeat'; G.holding = true; holdTray();
+  G.rice = true; trayHeaps.push(addHeap(tray, 0, M.rice));
+  [0, 2, 5, 3].forEach((f, i) => { G.dishes.push(f); trayHeaps.push(addHeap(tray, i + 1, FOODS[f].mat)); });
+  G.pos.set(SEAT.x, 0, SEAT.z - 0.85);
+  sitDown();
+  const shrink = (p) => trayHeaps.forEach((h, i) => { const f = Math.max(0.12, 1 - p * (0.85 + i * 0.03)); h.scale.set(h.userData.base.x * (0.5 + f * 0.5), h.userData.base.y * f, h.userData.base.z * (0.5 + f * 0.5)); });
+  if (cp === 'l1-b3') {
+    G.progress = 0.58; G.bIdx = 2; G.blackouts = 2; G.lastSwitch = 0; rebuildChairs('face'); shrink(0.58);
+  } else if (cp === 'l1-out') {
+    G.progress = 1; G.bIdx = 4; G.blackouts = 4; G.secDir = -1; ghostTray.visible = true; runEvent(4); shrink(1);
+    G.seated = false; ui.eat.style.display = 'none'; G.holding = false; tray.visible = false;
+    G.pos.set(SEAT.x, 0, SEAT.z - 0.85); G.yaw = 0; G.pitch = 0;
+    G.phase = 'end2'; G.light = 'off'; G.level = 0; lightsOff();
+  }
+}
 $('resumeBtn').addEventListener('click', () => { audioInit(); if (freeLook || MOBILE) { ui.pause.style.display = 'none'; G.running = true; } else requestLock(); });
 // comfort panel (same controls on the title card and in the pause menu)
 const COMFORT_HTML = `
@@ -177,6 +218,12 @@ document.addEventListener('touchmove', e => { if (e.touches.length > 1 || docume
 let lastTouchEnd = 0;
 document.addEventListener('touchend', e => { const n = Date.now(); if (n - lastTouchEnd < 320 && document.body.classList.contains('playing')) e.preventDefault(); lastTouchEnd = n; }, { passive: false });
 $('againBtn').addEventListener('click', () => location.reload());
+$('nextBtn').addEventListener('click', () => {
+  audioInit(); ui.end.style.display = 'none'; ui.fade.style.opacity = 0; ui.hud.style.display = 'block';
+  G.ended = false; G.running = true; if (!MOBILE) requestLock();
+  setGain(S.crowd, 0, 0.1);
+  startLevel2('l2');
+});
 
 /* ---------- mode switch ---------- */
 function setMode(m) {
@@ -268,6 +315,7 @@ function labelFor(h) {
   return null;
 }
 function interact() {
+  if (LEVEL === 2) return interact2();
   if (G.busy) return;
   if (G.seated) { standUp(); return; }
   if (!curHit) return;
@@ -556,5 +604,6 @@ function endSequence() {
     document.exitPointerLock?.();
     ui.end.style.display = 'flex'; ui.hud.style.display = 'none';
     $('stats').textContent = `熄燈 ${G.blackouts + 1} 次　·　上班、下班都打在 19:00`;
+    $('nextBtn').style.display = '';
   }, 4500);
 }

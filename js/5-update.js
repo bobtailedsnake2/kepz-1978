@@ -29,8 +29,8 @@ function collide(p) {
     }
   }
 }
-function update(dt) {
-  G.time += dt;
+// shared by every level: smoothed touch look + comfort vignette
+function preUpdate(dt) {
   if (look.px || look.py) {
     const k = 1 - Math.exp(-dt * 22), ax = look.px * k, ay = look.py * k;
     G.yaw -= ax; G.pitch = Math.max(-1.45, Math.min(1.45, G.pitch - ay)); look.px -= ax; look.py -= ay;
@@ -43,6 +43,10 @@ function update(dt) {
     G.vigA = (G.vigA || 0) + (want - (G.vigA || 0)) * (1 - Math.exp(-dt * (want > (G.vigA || 0) ? 10 : 4)));
     ui.vig.style.opacity = G.vigA.toFixed(3);
   }
+}
+function update(dt) {
+  G.time += dt;
+  preUpdate(dt);
   // --- movement ---
   if (!G.seated && !G.ended && !G.busy) {
     const sp = (keys.ShiftLeft || keys.ShiftRight) ? 4.0 : 2.5;
@@ -258,9 +262,11 @@ function applyLights(level) {
    ========================================================= */
 let last = performance.now();
 let raf = 0;
+let LEVEL = 1;   // 1 = canteen, 2 = dormitory
 function loop(now) {
   raf = requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (LEVEL === 2) { if (G.running) update2(dt); renderer.render(scene2, camera); return; }
   if (G.running) update(dt);
   else if (!G.started) { // idle camera on title
     G.yaw = Math.sin(now / 9000) * 0.5 + 0.2; G.pitch = 0.02;
@@ -290,7 +296,7 @@ window.__kepz = {
   stop() { cancelAnimationFrame(raf); },
   pose(x, z, yaw, pitch = 0, y = EYE) { G.pos.set(x, 0, z); G.yaw = yaw; G.pitch = pitch; camera.position.set(x, y, z); camera.rotation.set(pitch, yaw, 0); POOLsetup(); },
   level(v) { applyLights(v); for (const l of POOL) l.intensity *= v; },
-  frame() { renderer.render(scene, camera); },
+  frame() { renderer.render(LEVEL === 2 ? scene2 : scene, camera); },
   event(n) { runEvent(n); },
   tts: TTS,
   punch(kind) { punchCard(kind); },
