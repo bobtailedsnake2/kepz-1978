@@ -163,14 +163,15 @@ const POOL = [];
 for (let i = 0; i < 9; i++) { const l = new THREE.PointLight(0xdcf5ff, 0, 11, 1.1); scene.add(l); POOL.push(l); }
 const AMB_ON = 1.1, AMB_OFF = 0.09, PL_ON = 6.0;
 const pilot = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff2a1a }));
-home.add(pilot); pilot.visible = false;
-const pilotLight = new THREE.PointLight(0xff3020, 0, 6, 1.2); home.add(pilotLight);
+scene.add(pilot); pilot.visible = false;   // synced: every room has the same live switch
+const pilotLight = new THREE.PointLight(0xff3020, 0, 6, 1.2); scene.add(pilotLight);
 
 /* ---------- interactables (center chunk only) ---------- */
 const hits = [];
-function hitBox(type, x, y, z, w, h, d, data = {}) {
+// parent = scene: synced into every room (same relative spot); parent = home: only in the HOME room
+function hitBox(type, x, y, z, w, h, d, data = {}, parent = scene) {
   const m = new THREE.Mesh(box(w, h, d), M.hit); m.position.set(x, y, z); m.userData = { type, ...data };
-  home.add(m); hits.push(m); return m;
+  parent.add(m); hits.push(m); return m;
 }
 hitBox('trays', -3.78, 1.0, 0, 0.55, 0.35, 0.45);
 PANS.forEach(p => hitBox('food', p.x, 0.97, p.z, 1.0, 0.16, 0.6, { food: p.food }));
@@ -178,8 +179,8 @@ hitBox('rice', 3.82, 1.15, 0, 0.62, 0.5, 0.62);
 hitBox('seat', SEAT.x, 0.6, SEAT.z + 0.2, 0.7, 0.9, 0.9);
 PANELS.forEach((p, i) => hitBox('switch', p.x + Math.sin(p.ry) * 0.05, 1.4, p.z + Math.cos(p.ry) * 0.05, 0.45, 0.6, 0.45, { idx: i }));
 hitBox('slop', SLOP.x, 0.4, SLOP.z, 0.75, 0.8, 0.75);
-hitBox('punch', PUNCH.x, 1.3, CZ0 + 0.16, 0.5, 0.65, 0.4);
-const doorHit = hitBox('door', 0, 1.25, HALF + 0.05, DOOR * 2, DOORH, 0.4);
+hitBox('punch', PUNCH.x, 1.3, CZ0 + 0.16, 0.5, 0.65, 0.4, {}, home);
+const doorHit = hitBox('door', 0, 1.25, HALF + 0.05, DOOR * 2, DOORH, 0.4, {}, home);
 
 
 /* ---------- tray model ---------- */
@@ -218,15 +219,15 @@ camera.rotation.order = 'YXZ';
 scene.add(camera);
 const HELD_POS = new THREE.Vector3(0.0, -0.27, -0.47);
 function holdTray() { camera.add(tray); tray.position.copy(HELD_POS); tray.rotation.set(0.55, 0, 0); tray.visible = true; }
-function putTrayOnTable() { home.add(tray); tray.position.set(SEAT.x, 0.76, SEAT.tableZ - 0.18); tray.rotation.set(0, Math.PI, 0); }
-tray.visible = false; home.add(tray);
+function putTrayOnTable() { scene.add(tray); tray.position.set(SEAT.x, 0.76, SEAT.tableZ - 0.18); tray.rotation.set(0, Math.PI, 0); }
+tray.visible = false; scene.add(tray);
 
 // ghost tray across (event 3)
 const ghostTray = makeTray();
 addHeap(ghostTray, 0, M.rice, 0.45); addHeap(ghostTray, 1, FOODS[0].mat, 0.3); addHeap(ghostTray, 3, FOODS[5].mat, 0.5); addHeap(ghostTray, 4, FOODS[3].mat, 0.6);
 for (const dx of [-0.02, 0.02]) { const c = new THREE.Mesh(box(0.006, 0.006, 0.24), M.wood); c.position.set(0.25 + dx, 0.03, 0); ghostTray.add(c); }
 ghostTray.position.set(SEAT.x, 0.76, SEAT.tableZ + 0.2); ghostTray.rotation.y = 0.08;
-ghostTray.visible = false; home.add(ghostTray);
+ghostTray.visible = false; scene.add(ghostTray);
 // own name card
 const myCard = new THREE.Mesh(box(0.16, 0.08, 0.01), M.nameCard);
-myCard.position.set(SEAT.x + 0.3, 0.8, SEAT.tableZ - 0.02); myCard.rotation.y = Math.PI; home.add(myCard);
+myCard.position.set(SEAT.x + 0.3, 0.8, SEAT.tableZ - 0.02); myCard.rotation.y = Math.PI; scene.add(myCard);
