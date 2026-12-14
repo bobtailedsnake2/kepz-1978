@@ -93,7 +93,7 @@ const DM = {
   floor: lam({ map: TEX.terrazzo, color: 0xd8c8b8 }), dado: lam({ color: 0x8fae9c }), wall: M.wall, ceil: M.ceil,
   bunk: lam({ color: 0x6a2c24 }), slat: lam({ color: 0x5a3a26 }), mattress: lam({ map: D2T.mattress }), pillow: lam({ color: 0xeeeae0 }),
   quilt: lam({ map: D2T.quilt }), quilt2: lam({ map: D2T.quilt2 }), wood: lam({ color: 0x7a5032 }), woodDark: lam({ color: 0x4e3424 }),
-  locker: lam({ map: D2T.locker }), radio: lam({ map: D2T.radio }), radioBody: lam({ color: 0x3a3532 }), falls: lam({ map: D2T.falls }),
+  locker: lam({ map: D2T.locker }), lockerSide: lam({ color: 0x75837e }), radio: lam({ map: D2T.radio }), radioBody: lam({ color: 0x3a3532 }), falls: lam({ map: D2T.falls }),
   frosted: lam({ map: D2T.frosted }), door: lam({ color: 0x9fb39f }), doorFrame: lam({ color: 0x5c786b }),
   net: new THREE.MeshLambertMaterial({ color: 0xf4f2ea, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }),
   white: lam({ color: 0xe9e6dc }), roll: lam({ map: D2T.roll }), ball: lam({ map: D2T.ball }), cork: M.cork,
@@ -157,7 +157,12 @@ function spreadClothes(b, x, z, rr) { for (let i = 0; i < 3; i++) b.add(plane(0.
 // one four-person room. opts: { n, names[4], seed, variant: b for the swappable 202 items }
 function room(b, n, names, seed, opts = {}) {
   const xc = xcOf(n), rr = rng(seed), colList = opts.colList || COL2;
-  b.add(plane(4.8, -ROOM_Z0, 1.4), DM.floor, xc, 0.001, ROOM_Z0 / 2, 0, -Math.PI / 2);
+  if (opts.lockerHole) {   // 201: the floor stops under your locker (there are stairs under it)
+    const zf = -0.62, a0 = xc + 1.61, a1 = xc + 2.09;
+    b.add(plane(4.8, zf - ROOM_Z0, 1.4), DM.floor, xc, 0.001, (ROOM_Z0 + zf) / 2, 0, -Math.PI / 2);
+    b.add(plane(a0 - (xc - 2.4), -zf, 1.4), DM.floor, (xc - 2.4 + a0) / 2, 0.001, zf / 2, 0, -Math.PI / 2);
+    b.add(plane(xc + 2.4 - a1, -zf, 1.4), DM.floor, (a1 + xc + 2.4) / 2, 0.001, zf / 2, 0, -Math.PI / 2);
+  } else b.add(plane(4.8, -ROOM_Z0, 1.4), DM.floor, xc, 0.001, ROOM_Z0 / 2, 0, -Math.PI / 2);
   b.add(plane(4.8, -ROOM_Z0, 3), DM.ceil, xc, H2, ROOM_Z0 / 2, 0, Math.PI / 2);
   // back wall with a frosted, barred window above the desk
   wallBox(b, xc - 2.6, ROOM_Z0 - 0.1, xc - 0.7, ROOM_Z0 + 0.1, 0, H2, colList);
@@ -189,6 +194,7 @@ function room(b, n, names, seed, opts = {}) {
   // lockers by the door wall
   for (let i = 0; i < 4; i++) {
     const lx = xc + 0.35 + i * 0.5;
+    if (opts.lockerHole && i === 3) { for (const sx of [-0.23, 0.23]) b.add(box(0.02, 1.8, 0.48), DM.lockerSide, lx + sx, 0.9, -0.38); b.add(box(0.48, 0.02, 0.48), DM.lockerSide, lx, 1.79, -0.38); continue; }
     b.add(box(0.48, 1.8, 0.48), DM.locker, lx, 0.9, -0.38);
   }
   col2(xc + 1.1, -0.38, 2.0, 0.5, colList);
@@ -243,7 +249,7 @@ function buildLevel2() {
   d2B.add(cyl(0.08, 0.08, 0.5, 10), M.red, 7.0, 0.75, COR_Z1 - 0.2);
   for (const fx of [0, 5, 10]) fixture(d2B, fx, COR_Z1 / 2);
   // rooms
-  room(d2B, 201, ['秀琴', '0347', '春美', '玉珠'], 201, {});
+  room(d2B, 201, ['秀琴', '0347', '春美', '玉珠'], 201, { lockerHole: true });
   room(d2B, 202, ['美心', '麗卿', '淑芬', '月娥'], 202, { chairB: var202A, clothB: var202A });
   room(d2B, 203, ['莉華', '碧霞', '素貞', '阿蘭'], 202, {});      // same seed: 203 is laid out exactly like 202
   { const xc = xcOf(202), rr = rng(9); chair(var202B, xc - 0.4, ROOM_Z0 + 1.2, Math.atan2(doorXOf(202) - (xc - 0.4), 0 - (ROOM_Z0 + 1.2))); chair(var202B, xc + 0.5, ROOM_Z0 + 1.25, Math.atan2(doorXOf(202) - (xc + 0.5), 0 - (ROOM_Z0 + 1.25))); spreadClothes(var202B, xc - 0.05, ROOM_Z0 + 0.42, rr); }
@@ -278,7 +284,7 @@ function buildLevel2() {
     c.lockerDoor = new THREE.Group(); c.lockerDoor.position.set(L2.lockerX + 0.235 + off, 0, -0.636);
     { const lf = new THREE.Mesh(box(0.47, 1.78, 0.02), DM.locker); lf.position.set(-0.235, 0.9, 0); c.lockerDoor.add(lf); }
     scene2.add(c.lockerDoor);
-    { const v = new THREE.Mesh(plane(0.44, 1.74), L2.voidMat); v.position.set(L2.lockerX + off, 0.9, -0.624); v.rotation.y = Math.PI; scene2.add(v); }
+    if (k !== 0) { const v = new THREE.Mesh(plane(0.46, 1.78), L2.voidMat); v.position.set(L2.lockerX + off, 0.9, -0.624); v.rotation.y = Math.PI; scene2.add(v); }   // (the home module has the real stairs)
     c.extras = new THREE.Group(); c.extras.position.x = off; c.extras.visible = false; for (const p of pX) c.extras.add(new THREE.Mesh(p.geo, p.mat)); scene2.add(c.extras);
     c.note = new THREE.Mesh(noteGeo, DM.white); c.note.position.copy(L2.notePos); c.note.position.x += off; c.note.rotation.set(-Math.PI / 2, 0, 0.5); c.note.visible = false; scene2.add(c.note);
     return c;
@@ -316,6 +322,7 @@ function buildLevel2() {
   L2.ballHit = hit('ball', L2.ballPos.x, L2.ballPos.y, L2.ballPos.z, 0.34, 0.34, 0.34);
   L2.stairHit = hit('stairs', 0, -50, COR_Z1 - 0.2, 1.1, 2.2, 0.3);
   L2.lockerHit = hit('lockerDown', L2.lockerX, 0.9, -0.75, 0.5, 1.8, 0.3); L2.lockerHit.position.y = -50;
+  buildLow();
 }
 // after the note in 203: things that weren't in 201 before (three pairs of sneakers, two steaming cups, two jackets)
 function buildExtras201(b) {
@@ -478,7 +485,7 @@ function startLevel2(cp) {
   initL2Audio();
   G.pos.set(xcOf(201) - 1.5 + 0.6, 0, 1.3); G.yaw = -Math.PI / 2; G.pitch = 0; G.vx = G.vz = 0;
   L2.phase = 'k202'; setObjective('去 202 找美心<small>她們說好吃完飯一起去打籃球</small>');
-  L2.zone = 'dorm';
+  L2.zone = 'dorm'; G.y = 0; scene2.fog.near = 3; scene2.fog.far = 30;
   if (cp === 'l2-203' || cp === 'l2-stairs' || cp === 'l2-201' || cp === 'l2-court') {
     L2.answered202 = true; L2.open[202] = true; L2.doorT[202] = 1; L2.phase = 'k203';
     setObjective('去 203 找莉華<small>美心的紙條說她們先去 203</small>');
@@ -493,7 +500,7 @@ function startLevel2(cp) {
     L2.open[203] = true; L2.doorT[203] = 1; L2.entered203 = true; L2.changed202 = true; setVar202(true);
     G.pos.set(doorXOf(201) + 0.3, 0, 1.0);
     takeBall(true);
-    if (cp === 'l2-court') goCourt(true);
+    if (cp === 'l2-court') goCourt();
   }
   for (const n of [201, 202, 203]) setDoorRot(n, L2.doorT[n] * 1.6);
   updatePlates();
@@ -503,7 +510,6 @@ function startLevel2(cp) {
 function openLocker(silent) {
   if (L2.lockerOpen) return; L2.lockerOpen = true; L2.lockerT = silent ? 1 : 0;
   if (!silent) { sfx.creak(); noiseHit({ type: 'highpass', f: 2600, peak: 0.12, dec: 0.08, when: 0.1 }); }
-  L2.lockerHit.position.y = 0.9; L2.lockerHit.updateMatrixWorld();
   setObjective('往下走<small>妳的鐵櫃裡，是往下的樓梯</small>');
 }
 function takeBall(silent) {
@@ -585,7 +591,7 @@ function interact2() {
     showNote(['阿女：', '天冷了，衫褲著穿較燒咧。', '工廠若是傷辛苦就轉來，', '厝內攏好，免煩惱。'], '阿母　十一月廿日');
   } else if (u.type === 'ball') {
     if (L2.phase === 'g201') takeBall(false); else toast('一顆籃球。', 1.5);
-  } else if (u.type === 'lockerDown' && L2.lockerOpen) goStairs();
+  } else if (u.type === 'lockerDown' && L2.lockerOpen) startDescent();
 }
 function openDoor2(n) {
   L2.open[n] = true; sfx.creak();
@@ -705,6 +711,8 @@ function update2(dt) {
   }
   if (L2.lockerOpen && L2.lockerT < 1) { L2.lockerT = Math.min(1, L2.lockerT + dt / 1.1); }
   if (L2.copies) { const a = -(1 - Math.pow(1 - (L2.lockerT || 0), 3)) * 1.9; for (const c of L2.copies) c.lockerDoor.rotation.y = L2.lockerOpen ? a : 0; }
+  // walk into the open locker and you go down — no cut
+  if (L2.lockerOpen && L2.lockerT > 0.6 && !G.busy && !L2.onBunk && Math.abs(G.pos.x - L2.lockerX) < 0.34 && G.pos.z > -1.0 && Math.cos(G.yaw) < -0.45 && (G.vz || 0) > 0.25) startDescent();
   // back in 201 after the note: the ball drops off your bunk and rolls across the floor
   if (L2.phase === 'g201' && !L2.ballSim && rNow === 201) {
     L2.ballSim = { p: new THREE.Vector3(xcOf(201) - 1.4, 1.72, -4.7), v: new THREE.Vector3(1.0, 1.1, 0.75), floor: false };
@@ -751,4 +759,4 @@ function update2(dt) {
   if (MOBILE) { tui.act.classList.toggle('ready', !!lab || !!L2.onBunk || !!L2.note); tui.act.textContent = L2.note ? '收起' : (L2.onBunk && !lab ? '下來' : '互動'); tui.eat.classList.remove('show'); }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) ui.toast.style.opacity = 0; }
 }
-window.__kepz.l2 = { L2, Z: () => ZONE, goStairs: () => goStairs(), goCourt: (q) => goCourt(q), uz: (n, dt) => { for (let i = 0; i < n; i++) updateZone(dt); }, iz: () => interactZone(), start: startLevel2, hit(type, key, val) { L2.curHit = hits2.find(h => h.userData.type === type && (key ? h.userData[key] === val : true)); interact2(); }, step(n, dt) { for (let i = 0; i < n; i++) update2(dt); }, pose(x, z, yaw, pitch = 0) { G.pos.set(x, 0, z); G.yaw = yaw; G.pitch = pitch; camera.position.set(x, EYE, z); camera.rotation.set(pitch, yaw, 0); } };
+window.__kepz.l2 = { L2, Z: () => ZONE, goStairs: () => startDescent(), goCourt: () => goCourt(), ground: (x, z, y) => groundAt(x, z, y), stand: (x, z, y) => canStand(x, z, y), uz: (n, dt) => { for (let i = 0; i < n; i++) updateZone(dt); }, iz: () => interactZone(), start: startLevel2, hit(type, key, val) { L2.curHit = hits2.find(h => h.userData.type === type && (key ? h.userData[key] === val : true)); interact2(); }, step(n, dt) { for (let i = 0; i < n; i++) update2(dt); }, pose(x, z, yaw, pitch = 0) { G.pos.set(x, 0, z); G.yaw = yaw; G.pitch = pitch; camera.position.set(x, EYE, z); camera.rotation.set(pitch, yaw, 0); } };
