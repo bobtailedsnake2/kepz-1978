@@ -67,8 +67,8 @@ function courtTex() {
     const s = 20, X = (x) => 0 + (x + 14) * s, Z = (z) => (z + 7.5) * s;
     g.fillStyle = '#6f7271'; g.fillRect(0, 0, 560, 300); grain(g, 560, 300, 16);
     blots(g, 560, 300, 14, 'rgba(30,30,28,0.18)', 10, 60);
-    g.strokeStyle = 'rgba(40,40,38,0.5)'; g.lineWidth = 1;
-    for (let i = 0; i < 9; i++) { g.beginPath(); g.moveTo(R() * 560, R() * 300); for (let k = 0; k < 4; k++) g.lineTo(R() * 560, R() * 300); g.stroke(); }
+    g.strokeStyle = 'rgba(40,40,38,0.22)'; g.lineWidth = 1;
+    for (let i = 0; i < 6; i++) { g.beginPath(); g.moveTo(R() * 560, R() * 300); for (let k = 0; k < 4; k++) g.lineTo(R() * 560, R() * 300); g.stroke(); }
     g.strokeStyle = 'rgba(232,232,222,0.82)'; g.lineWidth = 2.4;
     g.strokeRect(X(-14), Z(-7.5), 28 * s, 15 * s);
     g.beginPath(); g.moveTo(X(0), Z(-7.5)); g.lineTo(X(0), Z(7.5)); g.stroke();
@@ -158,12 +158,15 @@ function buildCourt() {
     col.push([x - 1.25, z - 0.25, x + 1.25, z + 0.25]);
   }
   // three pairs of sneakers, lined up neatly in the centre circle
-  const strip = [M.blue, M.red, DM.cloth[4]];
-  for (let p2 = 0; p2 < 3; p2++) for (const sx of [-0.07, 0.07]) {
-    const z = -0.5 + p2 * 0.5 + sx;
-    b.add(box(0.27, 0.08, 0.11), DM.white, 0.2, 0.04, z);
-    b.add(box(0.21, 0.025, 0.112), strip[p2], 0.21, 0.055, z);
-    b.add(box(0.05, 0.03, 0.113), M.metalDark, 0.32, 0.015, z);
+  const shoeCols = ['#b4342c', '#2f4f9a', '#3f7a4c'];
+  for (let p2 = 0; p2 < 3; p2++) {
+    const mats = sneakerMats(shoeCols[p2], p2);
+    for (const side of [-1, 1]) {
+      const z = -0.5 + p2 * 0.5 + side * 0.068;
+      const shoe = makeSneaker(side, mats);
+      shoe.position.set(0.2 + (side > 0 ? 0.004 : 0), 0, z);
+      sc.add(shoe);
+    }
   }
   for (const p of b.build()) sc.add(new THREE.Mesh(p.geo, p.mat));
   sc.add(new THREE.AmbientLight(0x8fa9b0, 0.22));
@@ -171,6 +174,112 @@ function buildCourt() {
   ZONE.ctHit = (() => { const m = new THREE.Mesh(box(1.4, 0.6, 1.8), M.hit); m.position.set(0, 0.3, 0); m.userData = { type: 'place' }; sc.add(m); m.updateMatrixWorld(); return m; })();
 }
 
+
+/* ---------- canvas sneakers (1970s white canvas shoes, rubber sole with a coloured stripe) ---------- */
+const SHOE_L = 0.27;
+const _hwX = [0, 0.03, 0.15, 0.4, 0.66, 0.84, 0.95, 1.0], _hwV = [0.07, 0.11, 0.128, 0.13, 0.168, 0.15, 0.105, 0.05];
+function shoeHW(x) {
+  x = Math.max(0, Math.min(1, x));
+  for (let i = 1; i < _hwX.length; i++) if (x <= _hwX[i]) { const t = (x - _hwX[i - 1]) / (_hwX[i] - _hwX[i - 1]), k = t * t * (3 - 2 * t); return _hwV[i - 1] + (_hwV[i] - _hwV[i - 1]) * k; }
+  return _hwV[_hwV.length - 1];
+}
+const shoeUV = {   // caps keep their (x, y) profile coords; side walls always use x along the shoe and depth across it
+  generateTopUV(g, v, a, b, c) { return [new THREE.Vector2(v[a * 3], v[a * 3 + 1]), new THREE.Vector2(v[b * 3], v[b * 3 + 1]), new THREE.Vector2(v[c * 3], v[c * 3 + 1])]; },
+  generateSideWallUV(g, v, a, b, c, d) { return [a, b, c, d].map(i => new THREE.Vector2(v[i * 3], 1 - v[i * 3 + 2])); },
+};
+function smoothNormals(geo) {
+  geo.computeVertexNormals();
+  const p = geo.attributes.position, n = geo.attributes.normal, acc = new Map(), key = (i) => `${Math.round(p.getX(i) * 2e4)},${Math.round(p.getY(i) * 2e4)},${Math.round(p.getZ(i) * 2e4)}`;
+  for (let i = 0; i < p.count; i++) { const k = key(i), a = acc.get(k) || [0, 0, 0]; a[0] += n.getX(i); a[1] += n.getY(i); a[2] += n.getZ(i); acc.set(k, a); }
+  for (let i = 0; i < p.count; i++) { const a = acc.get(key(i)), l = Math.hypot(a[0], a[1], a[2]) || 1; n.setXYZ(i, a[0] / l, a[1] / l, a[2] / l); }
+}
+const SOLE_H = 0.085;
+function sneakerGeos(side) {
+  // inner side (towards the other shoe) runs straighter; the big toe pushes inward
+  const off = (x) => -side * 0.018 * Math.max(0, x - 0.45) * 1.8 + side * 0.008;
+  // upper: side profile, extruded across the width and then shaped into a rounded shoe
+  const pts = [[0.035, SOLE_H], [0.006, 0.15], [0.004, 0.26], [0.03, 0.335], [0.1, 0.318], [0.22, 0.282], [0.32, 0.286], [0.355, 0.33], [0.395, 0.315],
+    [0.5, 0.272], [0.62, 0.228], [0.78, 0.182], [0.9, 0.152], [0.975, 0.124], [0.992, SOLE_H + 0.004]].map(([x, y]) => new THREE.Vector2(x, y));
+  const sh = new THREE.Shape(); sh.moveTo(pts[0].x, pts[0].y); sh.splineThru(pts.slice(1)); sh.lineTo(pts[0].x, pts[0].y);
+  const up = new THREE.ExtrudeGeometry(sh, { depth: 1, steps: 7, bevelEnabled: false, curveSegments: 3, UVGenerator: shoeUV });
+  const P = up.attributes.position;
+  for (let i = 0; i < P.count; i++) {
+    const x = P.getX(i), y = P.getY(i), u = P.getZ(i) * 2 - 1, h = Math.max(0, Math.min(1, (y - SOLE_H) / 0.25));
+    P.setXYZ(i, x, SOLE_H + (y - SOLE_H) * (1 - 0.26 * u * u), u * shoeHW(x) * (1 - 0.38 * h * h) + off(x));
+  }
+  // sole: the footprint, extruded upwards
+  const fp = new THREE.Shape(), N = 22, fpt = [];
+  for (let i = 0; i <= N; i++) { const x = -0.012 + 1.024 * i / N; fpt.push(new THREE.Vector2(x, shoeHW(x) + 0.014)); }
+  for (let i = N; i >= 0; i--) { const x = -0.012 + 1.024 * i / N; fpt.push(new THREE.Vector2(x, -shoeHW(x) - 0.014)); }
+  fp.moveTo(fpt[0].x, fpt[0].y); fp.splineThru(fpt.slice(1));
+  const so = new THREE.ExtrudeGeometry(fp, { depth: 1, steps: 1, bevelEnabled: false, curveSegments: 2, UVGenerator: shoeUV });
+  so.rotateX(-Math.PI / 2); so.scale(1, SOLE_H + 0.006, 1);
+  const Q = so.attributes.position; for (let i = 0; i < Q.count; i++) Q.setZ(i, Q.getZ(i) + off(Q.getX(i)));
+  for (const g of [up, so]) { g.translate(-0.5, 0, 0); g.scale(SHOE_L, SHOE_L, SHOE_L); smoothNormals(g); }
+  return { up, so };
+}
+function sneakerMats(col, seed) {
+  const rr = rng(300 + seed);
+  // side panels (profile coordinates: x 0..1 along the shoe, y 0..0.4 up)
+  const side = makeTex(160, 64, (g) => {
+    const W = 160, H = 64, X = (x) => x * W, Y = (y) => H - y / 0.4 * H;
+    g.fillStyle = '#e9e5d8'; g.fillRect(0, 0, W, H); grain(g, W, H, 16);
+    g.strokeStyle = 'rgba(120,115,100,.35)'; g.lineWidth = 1;                                          // canvas weave
+    for (let y = 0; y < H; y += 2) { g.beginPath(); g.moveTo(0, y + .5); g.lineTo(W, y + .5); g.stroke(); }
+    g.fillStyle = '#d9d6cc'; g.beginPath(); g.moveTo(X(0.8), Y(SOLE_H)); g.quadraticCurveTo(X(0.84), Y(0.19), X(1), Y(0.16)); g.lineTo(X(1), Y(SOLE_H)); g.fill();   // rubber toe cap
+    g.strokeStyle = 'rgba(90,85,75,.7)'; g.stroke();
+    g.setLineDash([2, 2]); g.strokeStyle = 'rgba(90,85,75,.8)';                                         // stitching: quarter panel and collar
+    g.beginPath(); g.moveTo(X(0.36), Y(0.3)); g.quadraticCurveTo(X(0.3), Y(0.2), X(0.33), Y(SOLE_H + 0.01)); g.stroke();
+    g.beginPath(); g.moveTo(X(0.04), Y(0.31)); g.quadraticCurveTo(X(0.18), Y(0.285), X(0.33), Y(0.265)); g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = col; g.fillRect(X(0), Y(0.33), X(0.05), Y(SOLE_H + 0.02) - Y(0.33));                // heel tab
+    g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(X(0.012), Y(0.3), 2, Y(0.12) - Y(0.3));
+    for (let i = 0; i < 5; i++) {                                                                      // eyelets
+      const x = 0.41 + i * 0.05, y = 0.302 - i * 0.02 - 0.03;
+      g.fillStyle = '#5b5850'; g.beginPath(); g.arc(X(x), Y(y), 1.6, 0, 7); g.fill(); g.fillStyle = '#b9b3a2'; g.fillRect(X(x) - .5, Y(y) - .5, 1, 1);
+    }
+    g.fillStyle = '#6a665c'; for (const x of [0.255, 0.285]) { g.beginPath(); g.arc(X(x), Y(0.2), 1.1, 0, 7); g.fill(); }   // vent holes
+    blots(g, W, H, 4 + seed, 'rgba(90,80,60,.22)', 4, 14);                                             // a bit of court dust
+  });
+  side.repeat.set(1, 2.5);
+  // top: x along the shoe, v across it — collar opening, tongue and laces
+  const top = makeTex(128, 48, (g) => {
+    const W = 128, H = 48, X = (x) => x * W, V = (v) => v * H;
+    g.fillStyle = '#e9e5d8'; g.fillRect(0, 0, W, H); grain(g, W, H, 14);
+    g.fillStyle = '#1f1d1a'; g.beginPath(); g.ellipse(X(0.2), V(0.5), X(0.15), V(0.3), 0, 0, 7); g.fill();      // collar opening
+    g.fillStyle = '#4a443a'; g.beginPath(); g.ellipse(X(0.17), V(0.5), X(0.1), V(0.2), 0, 0, 7); g.fill();      // worn insole
+    g.fillStyle = '#ddd8ca'; g.fillRect(X(0.33), V(0.32), X(0.3), V(0.36));                                     // tongue
+    g.strokeStyle = 'rgba(80,75,65,.5)'; g.strokeRect(X(0.33) + .5, V(0.32) + .5, X(0.3), V(0.36));
+    for (let i = 0; i < 5; i++) {                                                                                // laces criss-cross
+      const x0 = X(0.4 + i * 0.05);
+      g.strokeStyle = '#8d877a'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(x0, V(0.24)); g.lineTo(x0 + 5, V(0.76)); g.moveTo(x0, V(0.76)); g.lineTo(x0 + 5, V(0.24)); g.stroke();
+      g.strokeStyle = '#f5f2e8'; g.lineWidth = 1.4; g.stroke();
+      g.fillStyle = '#5b5850'; for (const v of [0.22, 0.78]) { g.beginPath(); g.arc(x0, V(v), 1.4, 0, 7); g.fill(); }
+    }
+    g.strokeStyle = '#f5f2e8'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(X(0.38), V(0.5)); g.quadraticCurveTo(X(0.33), V(0.2), X(0.29), V(0.3)); g.moveTo(X(0.38), V(0.5)); g.quadraticCurveTo(X(0.34), V(0.82), X(0.3), V(0.7)); g.stroke();  // the bow
+    g.fillStyle = '#d9d6cc'; g.fillRect(X(0.86), 0, X(0.14), H);                                                 // toe cap rubber
+    g.strokeStyle = 'rgba(90,85,75,.6)'; g.lineWidth = 1; g.beginPath(); g.moveTo(X(0.86) + .5, 0); g.lineTo(X(0.86) + .5, H); g.stroke();
+    blots(g, W, H, 3, 'rgba(90,80,60,.2)', 4, 12);
+  });
+  // sole wall: canvas top = tread on the ground, bottom = top edge of the sole: dark tread edge, off-white rubber, coloured foxing stripe
+  const sole = makeTex(8, 32, (g) => {
+    g.fillStyle = '#e3dfd2'; g.fillRect(0, 0, 8, 32);
+    g.fillStyle = '#4a4036'; g.fillRect(0, 0, 8, 5);
+    g.fillStyle = col; g.fillRect(0, 15, 8, 8);
+    g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(0, 22, 8, 1);
+    g.fillStyle = 'rgba(60,55,45,.35)'; g.fillRect(0, 5, 8, 1); g.fillRect(0, 29, 8, 1);
+  });
+  sole.wrapS = THREE.RepeatWrapping;
+  return {
+    up: [lam({ map: side }), lam({ map: top })],
+    so: [lam({ color: 0xd8d4c6 }), lam({ map: sole })],
+  };
+}
+function makeSneaker(side, mats) {
+  const { up, so } = sneakerGeos(side), g = new THREE.Group();
+  g.add(new THREE.Mesh(up, mats.up), new THREE.Mesh(so, mats.so));
+  return g;
+}
 /* ---------- moving between zones ---------- */
 function quickFade(cb, hold = 350) {
   ui.fade.style.transition = 'opacity .35s'; ui.fade.style.opacity = 1; G.busy = true;
