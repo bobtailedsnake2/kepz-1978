@@ -200,11 +200,11 @@ function applyCheckpoint1(cp) {
 $('resumeBtn').addEventListener('click', () => { audioInit(); if (freeLook || MOBILE) { ui.pause.style.display = 'none'; G.running = true; } else requestLock(); });
 // comfort panel (same controls on the title card and in the pause menu)
 const COMFORT_HTML = `
-  <div class="crow"><span class="cl">視野</span><input type="range" class="c-fov" min="70" max="110" step="5"><b class="c-fovv"></b></div>
+  <div class="crow"><span class="cl">視野</span><button data-step="fov" data-d="-5">－</button><b class="c-fovv"></b><button data-step="fov" data-d="5">＋</button></div>
   <div class="crow"><span class="cl">走路晃動</span><button data-bob="0">關</button><button data-bob="0.5">輕</button><button data-bob="1">強</button></div>
   <div class="crow"><span class="cl">移動暗角</span><button data-vig="0">關</button><button data-vig="1">開</button></div>
-  <div class="crow"><span class="cl">轉頭速度</span><input type="range" class="c-sens" min="0.4" max="1.6" step="0.1"><b class="c-sensv"></b></div>
-  <p class="chint">容易 3D 暈：視野調大一點、關掉晃動、打開暗角、轉頭速度調慢。</p>`;
+  <div class="crow"><span class="cl">轉頭速度</span><button data-step="sens" data-d="-0.1">－</button><b class="c-sensv"></b><button data-step="sens" data-d="0.1">＋</button></div>
+  <p class="chint">容易 3D 暈：視野調大一點、關掉晃動、打開暗角、轉頭速度調慢。手機轉太慢就把轉頭速度調高。</p>`;
 document.querySelectorAll('.cslot').forEach(el => { el.innerHTML = COMFORT_HTML; });
 function syncComfortUI() {
   document.querySelectorAll('.c-fov').forEach(i => { i.value = CFG.fov; });
@@ -216,6 +216,12 @@ function syncComfortUI() {
 }
 document.querySelectorAll('.c-fov').forEach(i => i.addEventListener('input', () => { CFG.fov = +i.value; applyFov(); saveCfg(); syncComfortUI(); }));
 document.querySelectorAll('.c-sens').forEach(i => i.addEventListener('input', () => { CFG.sens = +i.value; saveCfg(); syncComfortUI(); }));
+const STEP_LIM = { fov: [70, 110], sens: [0.4, 3.0] };
+document.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', (e) => {
+  e.stopPropagation(); const key = b.dataset.step, [lo, hi] = STEP_LIM[key];
+  CFG[key] = Math.round(Math.max(lo, Math.min(hi, +CFG[key] + +b.dataset.d)) * 10) / 10;
+  if (key === 'fov') applyFov(); saveCfg(); syncComfortUI();
+}));
 document.querySelectorAll('[data-bob]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); CFG.bob = +b.dataset.bob; saveCfg(); syncComfortUI(); }));
 document.querySelectorAll('[data-vig]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); CFG.vig = +b.dataset.vig; saveCfg(); syncComfortUI(); }));
 syncComfortUI(); applyFov();
@@ -249,7 +255,7 @@ setMode(MOBILE ? 'mobile' : 'desktop');
 const joy = { id: null, ox: 0, oy: 0, x: 0, y: 0, m: 0 };
 const look = { id: null, x: 0, y: 0, px: 0, py: 0 };
 const tui = { layer: $('touch'), base: $('joyBase'), knob: $('joyKnob'), act: $('btnAct'), eat: $('btnEat'), eatDown: false };
-const JOY_R = 52, LOOK_S = 0.0052;
+const JOY_R = 52, LOOK_S = 0.0072;
 function joyReset() {
   joy.id = null; joy.x = joy.y = joy.m = 0;
   tui.base.classList.remove('active'); tui.base.style.left = ''; tui.base.style.top = '';
@@ -297,7 +303,7 @@ function tbtn(el, down, up) {
 tbtn(tui.act, () => { tui.act.classList.add('down'); interact(); });
 tui.act.addEventListener('pointerup', () => tui.act.classList.remove('down'));
 tbtn(tui.eat, () => { tui.eatDown = true; mouseDown = true; tui.eat.classList.add('down'); }, () => { tui.eatDown = false; mouseDown = false; tui.eat.classList.remove('down'); });
-tbtn($('btnPause'), () => { G.running = false; joyReset(); look.id = null; ui.pause.style.display = 'flex'; });
+tbtn($('btnPause'), () => { G.running = false; joyReset(); look.id = null; ui.toast.style.opacity = 0; ui.pause.style.display = 'flex'; });
 tbtn($('btnMute'), () => { S.muted = !S.muted; if (S.muted && TTS.ok) try { speechSynthesis.cancel(); } catch (e) { } if (S.master) S.master.gain.value = S.muted ? 0 : 0.8; $('btnMute').textContent = S.muted ? '靜音中' : '聲音'; });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && G.started && !G.ended && G.running) { G.running = false; joyReset(); ui.pause.style.display = 'flex'; }

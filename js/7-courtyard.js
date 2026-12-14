@@ -1,12 +1,16 @@
 'use strict';
 /* =========================================================
-   LEVEL 2 (end) — one continuous space, no cuts:
-   your locker → a steep stair under the floor → a stairwell (2F, 2F, 1F) → a 1F hallway → the courtyard court
-   Everything lives in scene2, under / beside the home module of the dorm.
+   LEVEL 2 (end) — one continuous walk, no cuts:
+   your locker → a normal stair that should not fit behind it → a stairwell (2F, 2F, 1F) → a 1F hallway → the courtyard
+   The space behind the locker is built far away (PORTAL_P) and seen through the locker opening with a
+   render-to-texture portal; stepping through the opening moves you there. Both sides look the same at the seam.
    ========================================================= */
 function curScene2() { return scene2; }
 const ZONE = { built: false };
-const ST = { top: -2.05, H: 2.9, E: 1.2, EX: 2.4, W: -1.04, WX: -2.24, zN0: 0.2, zN1: 1.3, zS0: 1.4, zS1: 2.5, ceil: -0.06, lx0: 1.61, lx1: 2.09 };
+const PORTAL_P = new THREE.Vector3(0, 0, -200);           // dorm → the space behind your locker
+const LOW_OFF = new THREE.Vector3(0, 0, -197.26);          // world = low-local + LOW_OFF  (locker front: dorm z -0.62 = local z -3.36)
+const VEST = { x0: 1.63, x1: 2.07, zF: -3.36, zB: -2.8 };  // inside of the locker, in low-local coords
+const ST = { top: -2.05, H: 2.9, E: 1.2, EX: 2.4, W: -1.04, WX: -2.24, zN0: 0.2, zN1: 1.3, zS0: 1.4, zS1: 2.5, ceil: 0.6, fx0: 1.4, fx1: 2.3 };
 ST.yE = [0, 1, 2].map(k => ST.top - k * ST.H);            // east landings: the ones with the floor numbers
 ST.yW = [0, 1].map(k => ST.top - ST.H / 2 - k * ST.H);     // west half-landings
 ST.bot = ST.yE[2];                                         // 1F
@@ -25,6 +29,7 @@ function floorSignTex(t) {
 const WALK = [];
 const addFlat = (x0, x1, z0, z1, y, opt = {}) => WALK.push({ x0, x1, z0, z1, h: () => y, ...opt });
 const addRampX = (x0, x1, z0, z1, ya, yb) => WALK.push({ x0, x1, z0, z1, h: (x) => ya + (yb - ya) * (x - x0) / (x1 - x0) });
+const addRampZ = (x0, x1, z0, z1, ya, yb) => WALK.push({ x0, x1, z0, z1, h: (x, z) => ya + (yb - ya) * (z - z0) / (z1 - z0) });
 function groundAt(x, z, nearY, tol = 0.45) {
   let best = null, bd = 1e9;
   for (const r of WALK) {
@@ -35,8 +40,9 @@ function groundAt(x, z, nearY, tol = 0.45) {
   }
   return best;
 }
-function canStand(x, z, y) {
-  const R0 = 0.24;
+function canStand(x, z, y) {   // world coords in, floor height out (or null)
+  x -= LOW_OFF.x; z -= LOW_OFF.z;
+  const R0 = 0.2;
   const h = groundAt(x, z, y); if (h === null) return null;
   for (const [dx, dz] of [[R0, 0], [-R0, 0], [0, R0], [0, -R0], [R0 * 0.7, R0 * 0.7], [-R0 * 0.7, R0 * 0.7], [R0 * 0.7, -R0 * 0.7], [-R0 * 0.7, -R0 * 0.7]]) if (groundAt(x + dx, z + dz, h) === null) return null;
   return h;
@@ -56,6 +62,7 @@ function rectsMinus(x0, x1, y0, y1, holes) {
 }
 function buildStairwell() {
   const b = new Builder(), S2 = ST, T = 0.2;
+  ZONE.lowG = new THREE.Group(); ZONE.lowG.position.copy(LOW_OFF); scene2.add(ZONE.lowG);
   const cem = DM.wall, dado = DM.dado, metal = DM.lockerSide, newWall = lam({ color: 0xd3d6cf });
   const boxXY = (x0, x1, y0, y1, z0, z1, mat = cem) => b.add(box(x1 - x0, y1 - y0, z1 - z0, 1.5), mat, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
   const yLow = S2.bot - 0.3;
@@ -89,7 +96,7 @@ function buildStairwell() {
   boxXY(S2.WX - T, S2.WX, yLow, S2.ceil, S2.zN0, S2.zS1);                       // west
   boxXY(S2.EX, S2.EX + T, yLow, S2.ceil, S2.zN0, S2.zS1);                       // east
   boxXY(S2.WX - T, S2.EX + T, yLow, S2.ceil, S2.zS1, S2.zS1 + T);               // south
-  for (const [x0, x1, y0, y1] of rectsMinus(S2.WX - T, S2.EX + T, yLow, S2.ceil, [[S2.lx0, S2.lx1, S2.yE[0], S2.ceil + 1], [S2.E, S2.EX, S2.bot, S2.bot + 2.6]])) boxXY(x0, x1, y0, y1, S2.zN0 - T, S2.zN0);   // north (two openings)
+  for (const [x0, x1, y0, y1] of rectsMinus(S2.WX - T, S2.EX + T, yLow, S2.ceil, [[S2.fx0, S2.fx1, S2.yE[0], 0.2], [S2.E, S2.EX, S2.bot, S2.bot + 2.6]])) boxXY(x0, x1, y0, y1, S2.zN0 - T, S2.zN0);   // north (two openings)
   boxXY(S2.W, S2.E, yLow, S2.ceil, S2.zN1, S2.zS0);                             // divider between the two flights
   boxXY(S2.WX - T, S2.EX + T, S2.ceil - 0.08, S2.ceil, S2.zN0 - T, S2.zS1 + T, DM.ceil);   // ceiling, right under the corridor floor
   // dado bands on the landing walls
@@ -98,7 +105,7 @@ function buildStairwell() {
     b.add(plane(S2.zS1 - S2.zN0, 1.0), dado, S2.EX - 0.005, y + 0.5, (S2.zN0 + S2.zS1) / 2, -Math.PI / 2);
     band(S2.E, S2.EX, S2.zS1 - 0.005, y, Math.PI);
     if (k === 1) band(S2.E, S2.EX, S2.zN0 + 0.005, y, 0);
-    if (k === 0) { band(S2.E, S2.lx0, S2.zN0 + 0.005, y, 0); band(S2.lx1, S2.EX, S2.zN0 + 0.005, y, 0); }
+    if (k === 0) { band(S2.E, S2.fx0, S2.zN0 + 0.005, y, 0); band(S2.fx1, S2.EX, S2.zN0 + 0.005, y, 0); }
   });
   for (const y of S2.yW) { b.add(plane(S2.zS1 - S2.zN0, 1.0), dado, S2.WX + 0.005, y + 0.5, (S2.zN0 + S2.zS1) / 2, Math.PI / 2); band(S2.WX, S2.W, S2.zS1 - 0.005, y, Math.PI); band(S2.WX, S2.W, S2.zN0 + 0.005, y, 0); }
   // top landing: a railing where the lower flight drops away
@@ -115,25 +122,37 @@ function buildStairwell() {
   b.add(plane(S2.zN0 - HALL_Z0, 1.1), dado, S2.E + 0.005, S2.bot + 0.55, (HALL_Z0 + S2.zN0) / 2, Math.PI / 2);
   b.add(plane(S2.zN0 - HALL_Z0, 1.1), dado, S2.EX - 0.005, S2.bot + 0.55, (HALL_Z0 + S2.zN0) / 2, -Math.PI / 2);
   b.add(plane(0.84, 0.42), DM.safety, S2.EX - 0.01, S2.bot + 1.7, -3.2, -Math.PI / 2);
-  // --- the steep stair inside your locker ---
-  const lx0 = S2.lx0, lx1 = S2.lx1, lzF = -0.62, lzB = -0.14, n = 8, rise = -S2.yE[0] / n, dz = (S2.zN0 - lzF + 0.03) / (n - 1);
-  for (let i = 1; i < n; i++) b.add(box(lx1 - lx0 - 0.04, rise + 0.03, dz + 0.01, 0.4), DM.floor, (lx0 + lx1) / 2, -i * rise - (rise + 0.03) / 2, lzF + (i - 0.5) * dz);
-  boxXY(lx0, lx1, -0.12, 1.78, lzB - 0.02, lzB, metal);                                                  // cabinet back
-  boxXY(lx0 - 0.1, lx0 - 0.02, S2.yE[0], 0, lzF, S2.zN0); boxXY(lx1 + 0.02, lx1 + 0.1, S2.yE[0], 0, lzF, S2.zN0);   // shaft sides under the floor
-  boxXY(lx0 - 0.1, lx1 + 0.1, S2.yE[0] - 0.3, 0, lzF - 0.1, lzF);                                       // shaft front under the floor
-  boxXY(lx0 - 0.1, lx1 + 0.1, -0.2, -0.12, lzB - 0.02, S2.zN0, DM.ceil);                                // low ceiling where it passes under the wall
+  // --- behind your locker: the inside of the locker (no back), then an ordinary flight of stairs going down ---
+  const V = VEST, lsd = DM.lockerSide;
+  boxXY(V.x0 - 0.02, V.x0, 0, 1.8, V.zF, V.zB - 0.08, lsd); boxXY(V.x1, V.x1 + 0.02, 0, 1.8, V.zF, V.zB - 0.08, lsd); boxXY(V.x0 - 0.02, V.x1 + 0.02, 1.78, 1.8, V.zF, V.zB - 0.08, lsd);
+  b.add(plane(V.x1 - V.x0 + 0.04, V.zB - V.zF, 1.4), DM.floor, (V.x0 + V.x1) / 2, 0.001, (V.zF + V.zB) / 2, 0, -Math.PI / 2);
+  for (const [x0, x1, y0, y1] of rectsMinus(1.0, 2.7, -0.4, 2.7, [[V.x0, V.x1, 0, 1.78]])) boxXY(x0, x1, y0, y1, V.zB - 0.08, V.zB);   // the wall the locker is set into
+  addFlat(V.x0 - 0.05, V.x1 + 0.05, V.zF - 0.4, V.zB + 0.02, 0);
+  {
+    const z0 = V.zB, z1 = S2.zN0, y0 = 0, y1 = S2.yE[0], n = 12, rise = (y0 - y1) / n, run = (z1 - z0) / (n - 1), w = S2.fx1 - S2.fx0, xc = (S2.fx0 + S2.fx1) / 2;
+    for (let i = 1; i < n; i++) { const top = y0 - i * rise; b.add(box(w, rise + 0.05, run, 0.6), DM.floor, xc, top - (rise + 0.05) / 2, z0 + (i - 0.5) * run); b.add(box(w, 0.02, 0.03), M.metalDark, xc, top + 0.005, z0 + (i - 1) * run + 0.015); }
+    const L = Math.hypot(z1 - z0, y0 - y1), th = Math.atan2(y0 - y1, z1 - z0);
+    addRampZ(S2.fx0, S2.fx1, z0, z1, y0, y1);
+    boxXY(S2.fx0 - T / 2, S2.fx0, y1 - 0.4, 2.7, z0, z1); boxXY(S2.fx1, S2.fx1 + T / 2, y1 - 0.4, 2.7, z0, z1);           // side walls
+    b.add(box(w + 0.2, 0.12, L + 0.4), DM.ceil, xc, (y0 + y1) / 2 + 2.3, (z0 + z1) / 2, 0, th);                             // ceiling, parallel to the stairs
+    b.add(box(w, 0.16, L + 0.2), cem, xc, (y0 + y1) / 2 - 0.3, (z0 + z1) / 2, 0, th);                                       // underside
+    for (const sd of [-1, 1]) b.add(plane(L, 1.0), dado, sd < 0 ? S2.fx0 + 0.005 : S2.fx1 - 0.005, (y0 + y1) / 2 + 0.45, (z0 + z1) / 2, sd < 0 ? Math.PI / 2 : -Math.PI / 2, 0, sd < 0 ? -th : th);
+    b.add(cyl(0.022, 0.022, L, 6), DM.bunk, S2.fx1 - 0.06, (y0 + y1) / 2 + 0.88, (z0 + z1) / 2, 0, Math.PI / 2 + th);
+  }
   // --- lamps (bulkhead lights on the landing walls) ---
   ZONE.lampSt = [];
   const bulb = new THREE.MeshBasicMaterial({ color: 0xe8f6ee });
-  const lamp = (x, y, z, ry) => { b.add(box(0.26, 0.14, 0.1), M.metalDark, x, y, z, ry); b.add(box(0.2, 0.09, 0.02), bulb, x + Math.sin(ry) * 0.06, y, z + Math.cos(ry) * 0.06, ry); ZONE.lampSt.push(new THREE.Vector3(x + Math.sin(ry) * 0.4, y - 0.1, z + Math.cos(ry) * 0.4)); };
-  S2.yE.forEach(y => lamp(S2.EX - 0.05, y + 1.75, 1.85, -Math.PI / 2));
-  S2.yW.forEach(y => lamp(S2.WX + 0.05, y + 2.05, 0.95, Math.PI / 2));
-  for (const z of [-1.8, -5.0]) { b.add(box(0.9, 0.05, 0.12), M.batten, 1.8, hy - 0.03, z); b.add(cyl(0.02, 0.02, 0.8, 6), M.tube, 1.8, hy - 0.08, z, 0, 0, Math.PI / 2); ZONE.lampSt.push(new THREE.Vector3(1.8, hy - 0.3, z)); }
+  ZONE.bulbs = [];
+  const lamp = (x, y, z, ry) => { b.add(box(0.26, 0.14, 0.1), M.metalDark, x, y, z, ry); const bm = new THREE.Mesh(box(0.2, 0.09, 0.02), bulb.clone()); bm.position.set(x + Math.sin(ry) * 0.06, y, z + Math.cos(ry) * 0.06); bm.rotation.y = ry; ZONE.lowG.add(bm); ZONE.bulbs.push(bm); ZONE.lampSt.push(new THREE.Vector3(x + Math.sin(ry) * 0.4, y - 0.1, z + Math.cos(ry) * 0.4)); };
+  S2.yE.forEach(y => lamp(S2.EX - 0.05, y + 2.15, 1.85, -Math.PI / 2));
+  S2.yW.forEach(y => lamp(S2.WX + 0.05, y + 2.15, 0.95, Math.PI / 2));
+  for (const z of [-1.8, -5.0]) { b.add(box(0.9, 0.05, 0.12), M.batten, 1.8, hy - 0.03, z); const tm = new THREE.Mesh(cyl(0.02, 0.02, 0.8, 6), bulb.clone()); tm.position.set(1.8, hy - 0.08, z); tm.rotation.z = Math.PI / 2; ZONE.lowG.add(tm); ZONE.bulbs.push(tm); ZONE.lampSt.push(new THREE.Vector3(1.8, hy - 0.3, z)); }
   // --- floor numbers on the east wall, and a sign for the courtyard on 1F ---
   S2.yE.forEach((y, k) => b.add(plane(0.72, 0.48), lam({ map: floorSignTex(FLOOR_LABELS[k]) }), S2.EX - 0.01, y + 1.62, 0.8, -Math.PI / 2));
   b.add(plane(0.84, 0.42), lam({ map: sloganTex('中　庭', '往前直走　晚間活動', '#1d3d8a') }), S2.EX - 0.01, S2.bot + 1.65, 1.95, -Math.PI / 2);
-  for (const p of b.build()) scene2.add(new THREE.Mesh(p.geo, p.mat));
-  ZONE.stL = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xdcf5ff, 0, 6.5, 1.1); scene2.add(l); return l; });
+  for (const p of b.build()) ZONE.lowG.add(new THREE.Mesh(p.geo, p.mat));
+  ZONE.stL = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xd8f0e8, 0, 5.5, 1.2); ZONE.lowG.add(l); return l; });
+  ZONE.lampOn = ZONE.lampSt.map(() => true); ZONE.lampOn[S2.yE.length] = false; ZONE.bulbs[S2.yE.length].material.color.setHex(0x22302c);   // the first west landing's lamp is dead
 }
 
 /* ---------- courtyard basketball court ---------- */
@@ -171,13 +190,15 @@ function windowTex(curtain) {
 function glowTex() { return textTex(64, 64, (g) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(230,255,245,1)'); gr.addColorStop(0.25, 'rgba(180,240,220,.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); }); }
 function buildCourt() {
   const sc = ZONE.courtG = new THREE.Group(), b = new Builder(), col = ZONE.ccol = [];
-  sc.position.copy(COURT_O); scene2.add(sc);
+  sc.position.copy(COURT_O).add(LOW_OFF); scene2.add(sc);
   const concrete = lam({ map: makeTex(64, 64, (g) => { g.fillStyle = '#5d605f'; g.fillRect(0, 0, 64, 64); grain(g, 64, 64, 18); blots(g, 64, 64, 4, 'rgba(20,20,18,.2)', 4, 18); }) });
   b.add(plane(CT.hw * 2, CT.hd * 2, 4), concrete, 0, -0.002, 0, 0, -Math.PI / 2);
   b.add(plane(29, 16), lam({ map: courtTex() }), 0, 0.003, 0, 0, -Math.PI / 2);
   // the four dorm blocks around the courtyard
   const H = CT.floors * CT.fh + 0.6;
-  ZONE.winMats = [windowTex(null), windowTex('#d98a9a'), windowTex('#8fb0d6'), windowTex('#e0d39a')].map(t => new THREE.MeshBasicMaterial({ map: t, color: 0xffffff }));
+  // most rooms around the courtyard are dark; a few windows are lit
+  ZONE.winMats = [windowTex(null), windowTex('#d98a9a'), windowTex('#8fb0d6'), windowTex('#e0d39a')].map(t => new THREE.MeshBasicMaterial({ map: t, color: 0x9aa6a0 }));
+  ZONE.winDark = new THREE.MeshBasicMaterial({ map: windowTex(null), color: 0x10181a });
   const faces = [
     { cx: 0, cz: -CT.hd, len: CT.hw * 2, ry: 0 }, { cx: 0, cz: CT.hd, len: CT.hw * 2, ry: Math.PI },
     { cx: -CT.hw, cz: 0, len: CT.hd * 2, ry: Math.PI / 2 }, { cx: CT.hw, cz: 0, len: CT.hd * 2, ry: -Math.PI / 2 },
@@ -206,7 +227,7 @@ function buildCourt() {
       for (let t = -f.len / 2 + 2; t < f.len / 2 - 1; t += 3.2) {
         if (fl === 0 && Math.abs(t) < 2) continue;          // the doorway area on the ground floor
         const [x, y, z] = along(t, y0 + 1.75, 0.02);
-        b.add(plane(1.3, 1.25), ZONE.winMats[rr() < 0.55 ? 0 : 1 + ((rr() * 3) | 0)], x, y, z, f.ry);
+        const lit = rr(); b.add(plane(1.3, 1.25), lit < 0.78 ? ZONE.winDark : ZONE.winMats[lit < 0.88 ? 0 : 1 + ((rr() * 3) | 0)], x, y, z, f.ry);
         if (fl > 0 && rr() < 0.3) {                          // laundry on a pole under the window
           const [lx, ly, lz] = along(t, y0 + 1.0, 0.5); b.add(cyl(0.015, 0.015, 1.6, 4), M.metalDark, lx, ly, lz, f.ry, 0, Math.PI / 2);
           for (let k = 0; k < 3; k++) { const [cx2, cy2, cz2] = along(t - 0.5 + k * 0.5, y0 + 0.72, 0.5); b.add(plane(0.36, 0.5), DM.cloth[(rr() * 7) | 0], cx2, cy2, cz2, f.ry); }
@@ -380,45 +401,97 @@ function makeSneaker(side, mats) {
 /* ---------- build it all at the start of level 2, so every light is compiled in once ---------- */
 function buildLow() {
   if (ZONE.built) return; ZONE.built = true;
-  buildStairwell(); buildCourt();
+  buildStairwell(); buildCourt(); buildPortals();
   ZONE.doorT = 0; ZONE.doorOpen = false; ZONE.lampK = 0; ZONE.camY = EYE;
 }
-const _fogSt = new THREE.Color(0x050808), _fogCt = new THREE.Color(0x000000), _fogTmp = new THREE.Color();
 const lerp = (a, b, t) => a + (b - a) * t, clamp01 = (v) => Math.max(0, Math.min(1, v));
+const toLocal = (p) => ({ x: p.x - LOW_OFF.x, z: p.z - LOW_OFF.z });
 
-/* ---------- walking into the locker: one continuous move, no cut ---------- */
-function startDescent() {
-  if (L2.zone !== 'dorm') return;
-  buildLow();
-  L2.zone = 'enter'; ZONE.enT = 0; ZONE.enStep = 0; G.vx = G.vz = G.spd = 0;
-  let ty = Math.PI; while (ty - G.yaw > Math.PI) ty -= Math.PI * 2; while (G.yaw - ty > Math.PI) ty += Math.PI * 2;
-  ZONE.en0 = { x: G.pos.x, z: G.pos.z, yaw: G.yaw, pitch: G.pitch, ty };
-  G.y = 0; ZONE.camY = EYE;
-  toastT = 0; ui.toast.style.opacity = 0;
-  if (L2.audio) { setGain(L2.audio.radio, 0, 0.6); setGain(L2.audio.bus, 0, 0.3); }
-  noiseHit({ type: 'bandpass', f: 900, peak: 0.18, dec: 0.12 });   // your foot on the thin steel floor of the locker
+/* ---------- the two portals (the locker opening, seen from each side) ---------- */
+const PORTAL_VS = 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+const PORTAL_FS = 'uniform sampler2D tMap; uniform vec2 uRes; void main(){ gl_FragColor = texture2D(tMap, gl_FragCoord.xy / uRes); \n#include <colorspace_fragment>\n }';
+const _frus = new THREE.Frustum(), _pv = new THREE.Matrix4(), vcam = new THREE.PerspectiveCamera();
+const CLIP_DORM = new THREE.Plane(new THREE.Vector3(0, 0, -1), -0.625);              // keep the room side of the locker front
+const CLIP_LOW = new THREE.Plane(new THREE.Vector3(0, 0, 1), -(PORTAL_P.z - 0.625));  // keep the stairs side of the far opening
+function buildPortals() {
+  const sz = new THREE.Vector2(); renderer.getDrawingBufferSize(sz);
+  const half = renderer.capabilities.isWebGL2 && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'));
+  ZONE.rt = new THREE.WebGLRenderTarget(sz.x, sz.y, { type: half ? THREE.HalfFloatType : THREE.UnsignedByteType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  ZONE.pMat = new THREE.ShaderMaterial({ uniforms: { tMap: { value: ZONE.rt.texture }, uRes: { value: sz.clone() } }, vertexShader: PORTAL_VS, fragmentShader: PORTAL_FS, side: THREE.BackSide, fog: false });
+  const none = new THREE.MeshBasicMaterial({ visible: false });
+  const w = VEST.x1 - VEST.x0 - 0.01, h = 1.77, xc = (VEST.x0 + VEST.x1) / 2;
+  // dorm side: a box filling the inside of your locker, open at the front (-z face)
+  ZONE.portalA = new THREE.Mesh(box(w, h, 0.465), [ZONE.pMat, ZONE.pMat, ZONE.pMat, ZONE.pMat, ZONE.pMat, none]);
+  ZONE.portalA.position.set(xc, 0.005 + h / 2, -0.615 + 0.465 / 2); ZONE.portalA.visible = false; scene2.add(ZONE.portalA);
+  // stairs side: a box out in front of the far opening, open towards the stairs (+z face)
+  ZONE.portalB = new THREE.Mesh(box(w, h, 0.36), [ZONE.pMat, ZONE.pMat, ZONE.pMat, ZONE.pMat, none, ZONE.pMat]);
+  ZONE.portalB.position.set(xc, 0.005 + h / 2, PORTAL_P.z - 0.625 - 0.18); ZONE.portalB.visible = false; scene2.add(ZONE.portalB);
+  for (const p of [ZONE.portalA, ZONE.portalB]) { p.updateMatrixWorld(); p.geometry.computeBoundingSphere(); }
 }
-const goStairs = startDescent;
-function updateEnter(dt) {
-  const D = 3.2; ZONE.enT = Math.min(1, ZONE.enT + dt / D);
-  const t = ZONE.enT, e = ZONE.en0, sm = (v) => { v = clamp01(v); return v * v * (3 - 2 * v); };
-  const a = sm(t / 0.22), bb = sm((t - 0.2) / 0.56), c = sm((t - 0.74) / 0.26);
-  const yE0 = ST.yE[0];
-  G.pos.x = lerp(e.x, L2.lockerX, a);
-  G.pos.z = lerp(e.z, -0.44, a) + 0.12 * bb + (0.5 - (-0.32)) * c;
-  G.y = lerp(0, yE0 + 0.2, bb) - 0.2 * c;
-  G.yaw = lerp(e.yaw, e.ty, sm(t / 0.3));
-  G.pitch = lerp(lerp(lerp(e.pitch, -0.55, sm(t / 0.25)), -1.0, sm((t - 0.22) / 0.3)), -0.08, c);
-  // a footstep for every tread on the way down
-  const stepIdx = Math.floor(-G.y / 0.256);
-  if (stepIdx > ZONE.enStep) { ZONE.enStep = stepIdx; sfx.step(); if (stepIdx < 3) noiseHit({ type: 'bandpass', f: 700 + stepIdx * 60, peak: 0.06, dec: 0.08 }); }
-  G.bob += dt * 3;
-  ZONE.camY = G.y + EYE;
-  if (t >= 1) {
-    L2.zone = 'stairs'; G.pos.set(L2.lockerX, 0, 0.5); G.y = yE0; G.vx = G.vz = 0;
-    setObjective('往下走<small>樓梯間</small>');
+function resizePortalRT() {
+  if (!ZONE.rt) return; const sz = new THREE.Vector2(); renderer.getDrawingBufferSize(sz);
+  if (ZONE.rt.width !== sz.x || ZONE.rt.height !== sz.y) { ZONE.rt.setSize(sz.x, sz.y); ZONE.pMat.uniforms.uRes.value.copy(sz); }
+}
+// lighting / fog for each "world" (dorm, or the space behind the locker) — applied before each render pass
+const WS = ZONE.WS = { dorm: { fog: new THREE.Color(), near: 3, far: 22, amb: 0.3 }, low: { fog: new THREE.Color(), near: 3, far: 22, amb: 0.3, poolK: 1 }, poolPos: [], poolI: [] };
+function dormLighting(dt, cx, cz) {
+  let lv = 1;
+  if (L2.flickT > 0) { L2.flickT -= dt; lv = Math.random() < 0.5 ? 0.12 : 1; }
+  else { L2.blipT -= dt; if (L2.blipT <= 0) { L2.blipT = 10 + Math.random() * 14; L2.flickT = 0.25 + Math.random() * 0.3; } }
+  L2.lv = lv;
+  WS.dorm.amb = 0.05 + 0.2 * lv;
+  M.tube.color.copy(TUBE_OFF).lerp(TUBE_ON, lv);
+  WS.dorm.fog.copy(D_FOG_OFF).lerp(D_FOG_ON, lv); WS.dorm.near = 2.5; WS.dorm.far = 22;
+  const cand = []; for (const f of FIXT2) for (const o of [-MOD, 0, MOD]) cand.push([f[0] + o, f[1]]);
+  const near = cand.map(f => [f, Math.hypot(f[0] - cx, f[1] - cz)]).sort((a, b) => a[1] - b[1]);
+  L2.pool.forEach((l, i) => {
+    const f = near[i]; WS.poolPos[i] = WS.poolPos[i] || new THREE.Vector3();
+    if (!f) { WS.poolI[i] = 0; return; }
+    WS.poolPos[i].set(f[0][0], H2 - 0.2, f[0][1]); WS.poolI[i] = 1.6 * lv * Math.max(0, Math.min(1, (9 - f[1]) / 3));
+  });  // still in the room: what you see through the locker is lit and fogged like the room
+  if (L2.zone === 'dorm') { WS.low.fog.copy(WS.dorm.fog); WS.low.near = WS.dorm.near; WS.low.far = WS.dorm.far; WS.low.amb = WS.dorm.amb; WS.low.poolK = 1; }
+}
+function applyWorld(which) {
+  const w = WS[which], off = which === 'low' ? PORTAL_P : null, k = which === 'low' ? WS.low.poolK : 1;
+  scene2.fog.color.copy(w.fog); scene2.fog.near = w.near; scene2.fog.far = w.far; scene2.background.copy(w.fog);
+  L2.amb.intensity = w.amb;
+  // behind the locker only the room's own ceiling light reaches in (not the corridor's)
+  L2.pool.forEach((l, i) => { if (!WS.poolPos[i]) return; l.position.copy(WS.poolPos[i]); if (off) l.position.add(off); l.intensity = WS.poolI[i] * (off && WS.poolPos[i].z > -0.1 ? 0 : k); });
+}
+function renderL2(cam = camera) {
+  const remote = L2.zone !== 'dorm';
+  if (!ZONE.built || !L2.lockerOpen) {
+    if (ZONE.built) { ZONE.portalA.visible = ZONE.portalB.visible = false; }
+    applyWorld(remote ? 'low' : 'dorm'); renderer.render(scene2, cam); return;
   }
+  const pm = remote ? ZONE.portalB : ZONE.portalA;
+  ZONE.portalA.visible = ZONE.portalB.visible = false;
+  cam.updateMatrixWorld(); cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+  _frus.setFromProjectionMatrix(_pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+  if (_frus.intersectsObject(pm)) {
+    resizePortalRT();
+    vcam.fov = cam.fov; vcam.aspect = cam.aspect; vcam.near = cam.near; vcam.far = cam.far; vcam.projectionMatrix.copy(cam.projectionMatrix); vcam.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
+    cam.getWorldPosition(vcam.position).addScaledVector(PORTAL_P, remote ? -1 : 1); cam.getWorldQuaternion(vcam.quaternion); vcam.updateMatrixWorld();
+    applyWorld(remote ? 'dorm' : 'low');
+    renderer.clippingPlanes = [remote ? CLIP_DORM : CLIP_LOW];
+    renderer.setRenderTarget(ZONE.rt); renderer.clear(); renderer.render(scene2, vcam);
+    renderer.setRenderTarget(null); renderer.clippingPlanes = [];
+    pm.visible = true;
+  }
+  applyWorld(remote ? 'low' : 'dorm');
+  renderer.render(scene2, cam);
 }
+
+/* ---------- stepping through the locker opening (both ways) ---------- */
+function enterLow() {
+  G.pos.add(PORTAL_P); G.y = 0; ZONE.camY = EYE; L2.zone = 'stairs';
+  if (L2.audio) { setGain(L2.audio.radio, 0, 1.2); setGain(L2.audio.bus, 0, 0.6); }
+  if (!ZONE.saidDown) { ZONE.saidDown = true; setObjective('往下走<small>樓梯間</small>'); }
+  toastT = 0; ui.toast.style.opacity = 0;
+}
+function leaveLow() { G.pos.sub(PORTAL_P); G.y = 0; L2.zone = 'dorm'; }
+const startDescent = () => { };   // (kept for old hooks: you simply walk in now)
+const goStairs = startDescent;
 
 /* ---------- walking on stairs / landings / courtyard ---------- */
 function moveLow(dt) {
@@ -442,9 +515,9 @@ function moveLow(dt) {
   else if ((h = canStand(nx, G.pos.z, G.y)) !== null) { G.pos.x = nx; G.vz *= 0.5; }
   else if ((h = canStand(G.pos.x, nz, G.y)) !== null) { G.pos.z = nz; G.vx *= 0.5; }
   else { G.vx *= 0.3; G.vz *= 0.3; return; }
-  // courtyard: hoops, lamp poles and benches
-  if (G.pos.z < HALL_Z0 - 0.4) {
-    const lx = G.pos.x - COURT_O.x, lz = G.pos.z - COURT_O.z;
+  const L = toLocal(G.pos);
+  if (L.z < HALL_Z0 - 0.4) {   // courtyard: hoops, lamp poles and benches
+    const lx = L.x - COURT_O.x, lz = L.z - COURT_O.z;
     for (const b of ZONE.ccol) {
       const cx = Math.max(b[0], Math.min(lx, b[2])), cz = Math.max(b[1], Math.min(lz, b[3]));
       const dx = lx - cx, dz = lz - cz, d2 = dx * dx + dz * dz;
@@ -452,59 +525,60 @@ function moveLow(dt) {
     }
   }
   const dy = Math.abs(h - G.y); G.y = h;
-  G.bob += dt * spd * 2.6; G.stepT -= dt * (spd + dy / dt * 0.6); if (G.stepT <= 0) { G.stepT = 1.5; sfx.step(); }
+  G.bob += dt * spd * 2.6; G.stepT -= dt * (spd + dy / dt * 0.6);
+  if (G.stepT <= 0) {
+    G.stepT = 1.5; sfx.step();
+    if (L2.zone === 'stairs' && L.z > HALL_Z0) setTimeout(() => { if (S.ctx) noiseHit({ type: 'bandpass', f: 520, peak: 0.05, dec: 0.12 }); }, 170);   // the stairwell answers every step
+  }
 }
 
-/* ---------- per frame, once you are past the locker door ---------- */
+/* ---------- per frame, once you are past the locker opening ---------- */
 const rayZ = new THREE.Raycaster(); rayZ.far = 2.4;
 function updateZone(dt) {
   G.time += dt; L2.t += dt; preUpdate(dt);
-  if (L2.zone === 'enter') updateEnter(dt); else moveLow(dt);
-  ZONE.camY += (G.y + EYE - ZONE.camY) * (L2.zone === 'enter' ? 1 : 1 - Math.exp(-dt * 16));
+  moveLow(dt);
+  const L = toLocal(G.pos);
+  if (G.y > -0.3 && L.z < VEST.zF - 0.06 && L.z > VEST.zF - 0.5) { leaveLow(); camera.position.set(G.pos.x, EYE, G.pos.z); return; }   // stepped back out of the locker
+  ZONE.camY += (G.y + EYE - ZONE.camY) * (1 - Math.exp(-dt * 16));
   camera.position.set(G.pos.x, ZONE.camY + Math.sin(G.bob) * 0.03 * CFG.bob, G.pos.z);
   camera.rotation.set(G.pitch, G.yaw, 0); camera.updateMatrixWorld();
   if (L2.holding) L2.heldBall.position.y = -0.2 + Math.sin(L2.t * 2) * 0.005;
+  lowState(dt, L);
 
   // which part of the space you're in
-  if (L2.zone !== 'enter') {
-    const inCourt = G.pos.z < HALL_Z0 - 0.4;
-    if (inCourt && L2.zone !== 'court') { L2.zone = 'court'; if (!ZONE.saidCourt) { ZONE.saidCourt = true; setObjective('中庭的籃球場<small>沒有人</small>'); } }
-    else if (!inCourt && L2.zone === 'court') L2.zone = 'stairs';
-    if (!ZONE.said1F && G.y < ST.bot + 0.05 && G.pos.z < ST.zN0 + 1.5) { ZONE.said1F = true; setObjective('1F<small>走廊的盡頭是中庭</small>'); }
-  }
+  const inCourt = L.z < HALL_Z0 - 0.4;
+  if (inCourt && L2.zone !== 'court') { L2.zone = 'court'; if (!ZONE.saidCourt) { ZONE.saidCourt = true; setObjective('中庭的籃球場<small>沒有人</small>'); } }
+  else if (!inCourt && L2.zone === 'court') L2.zone = 'stairs';
+  if (!ZONE.said1F && G.y < ST.bot + 0.05 && L.z < ST.zN0 + 1.5) { ZONE.said1F = true; setObjective('1F<small>走廊的盡頭是中庭</small>'); }
   // the courtyard door
   if (ZONE.doorOpen && ZONE.doorT < 1) { ZONE.doorT = Math.min(1, ZONE.doorT + dt / 1.4); ZONE.door.rotation.y = -1.75 * (1 - Math.pow(1 - ZONE.doorT, 3)); }
-  ZONE.lampK += ((ZONE.doorOpen ? 1 : 0) - ZONE.lampK) * (1 - Math.exp(-dt * 1.5));
+  ZONE.lampK += ((ZONE.doorOpen ? 1 : 0) - ZONE.lampK) * (1 - Math.exp(-dt * 1.2));
 
-  // atmosphere: dorm → stairwell → courtyard, blended by where you are
-  const depth = clamp01(-G.y / 1.6), k = clamp01((HALL_Z0 + 1.2 - G.pos.z) / 3.2) * ZONE.doorT;
-  scene2.fog.near = lerp(lerp(3, 1.8, depth), 18, k); scene2.fog.far = lerp(lerp(30, 15, depth), 62, k);
-  _fogTmp.copy(D_FOG_ON).lerp(_fogSt, depth).lerp(_fogCt, k); scene2.fog.color.copy(_fogTmp); scene2.background.copy(_fogTmp);
-  L2.amb.intensity = lerp(lerp(0.45, 0.2, depth), 0.22, k);
-  M.tube.color.copy(TUBE_ON);
-  // the dorm's ceiling lights fade out as you go under the floor
-  {
-    const cx = camera.position.x, cz = camera.position.z, pk = 1 - depth;
-    const cand = []; for (const f of FIXT2) for (const o of [-MOD, 0, MOD]) cand.push([f[0] + o, f[1]]);
-    const near = cand.map(f => [f, Math.hypot(f[0] - cx, f[1] - cz)]).sort((a, b) => a[1] - b[1]);
-    L2.pool.forEach((l, i) => { const f = near[i]; if (!f || pk <= 0) { l.intensity = 0; return; } l.position.set(f[0][0], H2 - 0.2, f[0][1]); l.intensity = 2.5 * pk * Math.max(0, Math.min(1, (9 - f[1]) / 3)); });
+  // stairwell lamps: the three nearest live ones are lit. Lamps on floors you have left behind go out.
+  for (let i = 0; i < ZONE.lampSt.length; i++) if (ZONE.lampOn[i] && ZONE.lampSt[i].y > G.y + 3.4 && i < ST.yE.length + ST.yW.length) {
+    ZONE.lampOn[i] = false; ZONE.bulbs[i].material.color.setHex(0x22302c);
+    const p = ZONE.lampSt[i]; if (S.ctx) { const sp = spatial(p.x + LOW_OFF.x, p.z + LOW_OFF.z); noiseHit({ type: 'lowpass', f: 300, peak: 0.25 * Math.max(0.3, sp.vol), dec: 0.2 }); }
   }
-  // stairwell lamps: the three nearest ones are lit
   {
-    const cp = camera.position, near = ZONE.lampSt.map((p, i) => [p, p.distanceTo(cp), i]).sort((a, b) => a[1] - b[1]);
-    ZONE.stL.forEach((l, i) => { const n = near[i]; l.position.copy(n[0]); const fl = (n[2] === 1 && Math.random() < 0.04) ? 0.25 : 1; l.intensity = 1.7 * fl * clamp01(depth * 1.5) * (1 - 0.7 * k) * clamp01((7 - n[1]) / 2.5); });
+    const near = ZONE.lampSt.map((p, i) => [p, Math.hypot(p.x - L.x, p.y - ZONE.camY, p.z - L.z), i]).filter(n => ZONE.lampOn[n[2]]).sort((a, b) => a[1] - b[1]);
+    ZONE.stL.forEach((l, i) => {
+      const n = near[i]; if (!n) { l.intensity = 0; return; }
+      l.position.copy(n[0]); const bad = n[2] === 1 || n[2] === 6, fl = bad && Math.random() < 0.06 ? 0.15 : 1;
+      l.intensity = 0.75 * fl * clamp01((6 - n[1]) / 2.5);
+      ZONE.bulbs[n[2]].material.color.setScalar(fl < 1 ? 0.25 : 1);
+    });
   }
-  // courtyard floodlights (switched on as the door opens; they flicker now and then)
-  for (const lp of ZONE.lamps) { const f = ZONE.flash ? 0.05 : (Math.random() < 0.004 ? 0.6 : 1); lp.l.intensity = 26 * f * ZONE.lampK; lp.sp.material.opacity = f; }
+  // courtyard floodlights: three of four work; they come on as the door opens
+  ZONE.lamps.forEach((lp, i) => { const dead = i === 2, f = ZONE.flash ? 0.05 : (Math.random() < 0.004 ? 0.6 : 1); lp.l.intensity = dead ? 0 : 11 * f * ZONE.lampK; lp.sp.material.opacity = dead ? 0 : f * 0.8; lp.head.material.color.setHex(dead ? 0x1a2220 : 0xe6fff4); });
 
-  // the ball you can hear: somewhere below you, then out in the courtyard; it stops when you step onto the court
-  const onCourt = Math.abs(G.pos.x - COURT_O.x) < 14 && Math.abs(G.pos.z - COURT_O.z) < 7.5;
+  // the ball you can hear: below you, then out in the courtyard; it stops when you step onto the court
+  const onCourt = Math.abs(L.x - COURT_O.x) < 14 && Math.abs(L.z - COURT_O.z) < 7.5;
   if (!ZONE.placed && S.ctx && !onCourt) {
     L2.dribbleT -= dt;
     if (L2.dribbleT <= 0) {
       L2.dribbleT = 0.62;
-      const src = ZONE.doorT > 0.3 ? spatial(COURT_O.x + 12.5, COURT_O.z) : spatial(COURT_O.x, HALL_Z0);
-      const deep = clamp01(-G.y / 7.8); src.vol = Math.max(src.vol, 0.05 + 0.18 * deep) * (ZONE.doorT > 0.3 ? 1 : 0.7 + 0.3 * deep); src.bright = Math.max(src.bright, 0.25 + 0.5 * deep);
+      const src = ZONE.doorT > 0.3 ? spatial(COURT_O.x + 12.5 + LOW_OFF.x, COURT_O.z + LOW_OFF.z) : spatial(COURT_O.x + LOW_OFF.x, HALL_Z0 + LOW_OFF.z);
+      const deep = clamp01(-G.y / 7.8); src.vol = Math.max(src.vol, 0.04 + 0.16 * deep) * (ZONE.doorT > 0.3 ? 1 : 0.6 + 0.4 * deep); src.bright = Math.max(src.bright, 0.2 + 0.5 * deep);
       sfx2.bounce(src);
     }
   }
@@ -512,7 +586,7 @@ function updateZone(dt) {
 
   // what you are looking at
   const hitList = [];
-  if (L2.zone !== 'enter' && !ZONE.doorOpen && G.y < ST.bot + 0.1 && G.pos.z < -4) hitList.push(ZONE.doorHit);
+  if (!ZONE.doorOpen && G.y < ST.bot + 0.1 && L.z < -4) hitList.push(ZONE.doorHit);
   if (L2.zone === 'court' && !ZONE.placed) hitList.push(ZONE.ctHit);
   let lab = null; ZONE.cur = null;
   if (!G.busy && hitList.length) {
@@ -522,6 +596,17 @@ function updateZone(dt) {
   if (lab) { ui.prompt.innerHTML = `<span class="key">${MOBILE ? '互動' : 'E'}</span>${lab}`; ui.prompt.style.opacity = 1; } else ui.prompt.style.opacity = 0;
   if (MOBILE) { tui.act.classList.toggle('ready', !!lab || !!L2.note); tui.act.textContent = L2.note ? '收起' : '互動'; tui.eat.classList.remove('show'); }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) ui.toast.style.opacity = 0; }
+}
+// fog / ambient behind the locker: like the room at the top of the stairs, then the stairwell, then the courtyard
+const _fogSt = new THREE.Color(0x020404), _fogCt = new THREE.Color(0x000000);
+function lowState(dt, L) {
+  dormLighting(dt, camera.position.x - PORTAL_P.x, camera.position.z - PORTAL_P.z);   // for the view back through the locker
+  const top = clamp01((L.z - VEST.zB) / 1.6), depth = clamp01(-G.y / 1.4) * 0.5 + top * 0.5;
+  const k = clamp01((HALL_Z0 + 1.2 - L.z) / 3.2) * ZONE.doorT;
+  WS.low.fog.copy(WS.dorm.fog).lerp(_fogSt, depth).lerp(_fogCt, k);
+  WS.low.near = lerp(lerp(WS.dorm.near, 0.8, depth), 10, k); WS.low.far = lerp(lerp(WS.dorm.far, 11, depth), 46, k);
+  WS.low.amb = lerp(lerp(WS.dorm.amb, 0.07, depth), 0.1, k);
+  WS.low.poolK = 1 - clamp01((L.z - VEST.zF) / 1.3);
 }
 function interactZone() {
   if (L2.note) { closeNote(); return; }
@@ -534,8 +619,9 @@ function interactZone() {
 function goCourt() {
   buildLow();
   ZONE.doorOpen = true; ZONE.doorT = 1; ZONE.door.rotation.y = -1.75; ZONE.lampK = 1;
-  L2.zone = 'court'; ZONE.saidCourt = true; ZONE.said1F = true;
-  G.pos.set(COURT_O.x, 0, COURT_O.z + 16.6); G.y = COURT_O.y; ZONE.camY = G.y + EYE; G.yaw = 0; G.pitch = 0.04; G.vx = G.vz = 0;
+  L2.zone = 'court'; ZONE.saidCourt = true; ZONE.said1F = true; ZONE.saidDown = true;
+  G.pos.set(COURT_O.x + LOW_OFF.x, 0, COURT_O.z + 16.6 + LOW_OFF.z); G.y = COURT_O.y; ZONE.camY = G.y + EYE; G.yaw = 0; G.pitch = 0.04; G.vx = G.vz = 0;
+  for (let i = 0; i < 5; i++) { ZONE.lampOn[i] = false; ZONE.bulbs[i].material.color.setHex(0x22302c); }
   setObjective('中庭的籃球場<small>沒有人</small>');
 }
 function placeBall() {
@@ -544,8 +630,9 @@ function placeBall() {
   setObjective('');
   // every window around the courtyard blinks at once
   setTimeout(() => {
-    ZONE.flash = true; ZONE.winMats.forEach(m => m.color.setScalar(0.04)); sfx.clunk();
-    setTimeout(() => { ZONE.flash = false; ZONE.winMats.forEach(m => m.color.setScalar(1)); sfx.tubeStart(); }, 380);
+    // every window — the dark ones too — lights up at once, then goes back
+    ZONE.flash = true; const keep = ZONE.winDark.color.getHex(); ZONE.winDark.color.setHex(0xc8d4cc); ZONE.winMats.forEach(m => m.color.setHex(0xdde8e2)); sfx.tubeStart();
+    setTimeout(() => { ZONE.flash = false; ZONE.winDark.color.setHex(keep); ZONE.winMats.forEach(m => m.color.setHex(0x9aa6a0)); sfx.clunk(); }, 420);
   }, 1400);
   setTimeout(() => finishLevel2(), 3600);
 }

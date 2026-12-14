@@ -157,12 +157,7 @@ function spreadClothes(b, x, z, rr) { for (let i = 0; i < 3; i++) b.add(plane(0.
 // one four-person room. opts: { n, names[4], seed, variant: b for the swappable 202 items }
 function room(b, n, names, seed, opts = {}) {
   const xc = xcOf(n), rr = rng(seed), colList = opts.colList || COL2;
-  if (opts.lockerHole) {   // 201: the floor stops under your locker (there are stairs under it)
-    const zf = -0.62, a0 = xc + 1.61, a1 = xc + 2.09;
-    b.add(plane(4.8, zf - ROOM_Z0, 1.4), DM.floor, xc, 0.001, (ROOM_Z0 + zf) / 2, 0, -Math.PI / 2);
-    b.add(plane(a0 - (xc - 2.4), -zf, 1.4), DM.floor, (xc - 2.4 + a0) / 2, 0.001, zf / 2, 0, -Math.PI / 2);
-    b.add(plane(xc + 2.4 - a1, -zf, 1.4), DM.floor, (a1 + xc + 2.4) / 2, 0.001, zf / 2, 0, -Math.PI / 2);
-  } else b.add(plane(4.8, -ROOM_Z0, 1.4), DM.floor, xc, 0.001, ROOM_Z0 / 2, 0, -Math.PI / 2);
+  b.add(plane(4.8, -ROOM_Z0, 1.4), DM.floor, xc, 0.001, ROOM_Z0 / 2, 0, -Math.PI / 2);
   b.add(plane(4.8, -ROOM_Z0, 3), DM.ceil, xc, H2, ROOM_Z0 / 2, 0, Math.PI / 2);
   // back wall with a frosted, barred window above the desk
   wallBox(b, xc - 2.6, ROOM_Z0 - 0.1, xc - 0.7, ROOM_Z0 + 0.1, 0, H2, colList);
@@ -651,7 +646,9 @@ function update2(dt) {
     G.vx = (G.vx || 0) + (tx - (G.vx || 0)) * ka; G.vz = (G.vz || 0) + (tz - (G.vz || 0)) * ka;
     const spd = Math.hypot(G.vx, G.vz); G.spd = spd;
     if (spd > 0.02) { G.pos.x += G.vx * dt; G.pos.z += G.vz * dt; G.bob += dt * spd * 2.6; G.stepT -= dt * spd; if (G.stepT <= 0) { G.stepT = 1.5; sfx.step(); } }
-    collide2(G.pos);
+    // the open locker is something you can walk into
+    if (L2.lockerOpen && L2.lockerT > 0.5 && G.pos.z > -1.05 && Math.abs(G.pos.x - L2.lockerX) < 0.24) G.pos.x = Math.max(L2.lockerX - 0.2, Math.min(L2.lockerX + 0.2, G.pos.x));
+    else collide2(G.pos);
     if (G.pos.x >= MOD_X0 + MOD) { G.pos.x -= MOD; L2.mod++; updatePlates(); }
     else if (G.pos.x < MOD_X0) { G.pos.x += MOD; L2.mod--; updatePlates(); }
     camera.position.set(G.pos.x, EYE + Math.sin(G.bob) * 0.03 * CFG.bob, G.pos.z);
@@ -681,21 +678,8 @@ function update2(dt) {
     L2.musicRoom = mr;
   }
   // --- lights: the nearest fixtures, with flicker ---
-  let lv = 1;
-  if (L2.flickT > 0) { L2.flickT -= dt; lv = Math.random() < 0.5 ? 0.12 : 1; }
-  else { L2.blipT -= dt; if (L2.blipT <= 0) { L2.blipT = 10 + Math.random() * 14; L2.flickT = 0.25 + Math.random() * 0.3; } }
-  L2.amb.intensity = 0.08 + 0.37 * lv;   // dim dormitory
-  M.tube.color.copy(TUBE_OFF).lerp(TUBE_ON, lv);
-  scene2.fog.color.copy(D_FOG_OFF).lerp(D_FOG_ON, lv); scene2.background.copy(scene2.fog.color);
-  {
-    const cx = camera.position.x, cz = camera.position.z;
-    const cand = []; for (const f of FIXT2) for (const o of [-MOD, 0, MOD]) cand.push([f[0] + o, f[1]]);
-    const near = cand.map(f => [f, Math.hypot(f[0] - cx, f[1] - cz)]).sort((a, b) => a[1] - b[1]);
-    L2.pool.forEach((l, i) => {
-      const f = near[i]; if (!f) { l.intensity = 0; return; }
-      l.position.set(f[0][0], H2 - 0.2, f[0][1]); l.intensity = 2.5 * lv * Math.max(0, Math.min(1, (9 - f[1]) / 3));
-    });
-  }
+  // --- lights: the nearest fixtures, with flicker ---
+  dormLighting(dt, camera.position.x, camera.position.z);
   // --- steam over 美心's warm cup in 203 ---
   for (const s of L2.steam) {
     s.userData.t = (s.userData.t + dt * 0.35) % 1; const t = s.userData.t;
@@ -711,8 +695,8 @@ function update2(dt) {
   }
   if (L2.lockerOpen && L2.lockerT < 1) { L2.lockerT = Math.min(1, L2.lockerT + dt / 1.1); }
   if (L2.copies) { const a = -(1 - Math.pow(1 - (L2.lockerT || 0), 3)) * 1.9; for (const c of L2.copies) c.lockerDoor.rotation.y = L2.lockerOpen ? a : 0; }
-  // walk into the open locker and you go down — no cut
-  if (L2.lockerOpen && L2.lockerT > 0.6 && !G.busy && !L2.onBunk && Math.abs(G.pos.x - L2.lockerX) < 0.34 && G.pos.z > -1.0 && Math.cos(G.yaw) < -0.45 && (G.vz || 0) > 0.25) startDescent();
+  // walk into the open locker: past its front you are on the far side (see renderL2)
+  if (L2.lockerOpen && G.pos.z > -0.48 && Math.abs(G.pos.x - L2.lockerX) < 0.25) enterLow();
   // back in 201 after the note: the ball drops off your bunk and rolls across the floor
   if (L2.phase === 'g201' && !L2.ballSim && rNow === 201) {
     L2.ballSim = { p: new THREE.Vector3(xcOf(201) - 1.4, 1.72, -4.7), v: new THREE.Vector3(1.0, 1.1, 0.75), floor: false };
