@@ -155,6 +155,7 @@ const CHECKPOINTS = [
   ['l2-203', '第二關　宿舍｜去 203 找莉華'],
   ['l2-201', '第二關　宿舍｜讀完 203 的紙條'],
   ['l2-stairs', '第二關　宿舍｜拿到籃球之後'],
+  ['l2-court', '第二關　宿舍｜中庭球場'],
 ];
 const levelSel = $('levelSel');
 levelSel.innerHTML = CHECKPOINTS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');

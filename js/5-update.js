@@ -266,7 +266,7 @@ let LEVEL = 1;   // 1 = canteen, 2 = dormitory
 function loop(now) {
   raf = requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (LEVEL === 2) { if (G.running) update2(dt); renderer.render(scene2, camera); return; }
+  if (LEVEL === 2) { if (G.running) update2(dt); renderer.render(curScene2(), camera); return; }
   if (G.running) update(dt);
   else if (!G.started) { // idle camera on title
     G.yaw = Math.sin(now / 9000) * 0.5 + 0.2; G.pitch = 0.02;
@@ -297,7 +297,7 @@ window.__kepz = {
   stop() { cancelAnimationFrame(raf); },
   pose(x, z, yaw, pitch = 0, y = EYE) { G.pos.set(x, 0, z); G.yaw = yaw; G.pitch = pitch; camera.position.set(x, y, z); camera.rotation.set(pitch, yaw, 0); POOLsetup(); },
   level(v) { applyLights(v); for (const l of POOL) l.intensity *= v; },
-  frame() { renderer.render(LEVEL === 2 ? scene2 : scene, camera); },
+  frame() { renderer.render(LEVEL === 2 ? curScene2() : scene, camera); },
   event(n) { runEvent(n); },
   tts: TTS,
   punch(kind) { punchCard(kind); },
