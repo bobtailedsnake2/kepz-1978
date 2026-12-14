@@ -254,10 +254,11 @@ function buildLevel2() {
   // collision repeats too
   const base = COL2.slice(); COL2.push(...base.map(b => [b[0] - MOD, b[1], b[2] - MOD, b[3]]), ...base.map(b => [b[0] + MOD, b[1], b[2] + MOD, b[3]]));
   // build every copy of the module
-  const parts = d2B.build(), pA = var202A.build(), pB = var202B.build();
-  const ballGeo = new THREE.SphereGeometry(0.12, 12, 8), leafGeo = box(0.86, 2.06, 0.04), knobGeo = box(0.05, 0.05, 0.08), noteGeo = plane(0.16, 0.11);
+  const xB = new Builder(); buildExtras201(xB);
+  const parts = d2B.build(), pA = var202A.build(), pB = var202B.build(), pX = xB.build();
+  const ballGeo = new THREE.SphereGeometry(0.12, 12, 8), leafGeo = box(0.86, 2.06, 0.04), knobGeo = box(0.05, 0.05, 0.08), noteGeo = plane(0.2, 0.14);
   L2.ballPos = new THREE.Vector3(xcOf(201) - 1.75, 1.72, -4.8);
-  L2.notePos = new THREE.Vector3(xcOf(203) - 1.9, 0.62, -5.0);
+  L2.notePos = new THREE.Vector3(L2.cup203.x + 0.06, 0.783, L2.cup203.z + 0.05);   // under 美心's warm cup
   L2.copies = COPIES.map(k => {
     const off = k * MOD, c = { k, plates: {}, doors: {} };
     for (const p of parts) { const m = new THREE.Mesh(p.geo, p.mat); m.position.x = off; m.matrixAutoUpdate = false; m.updateMatrix(); scene2.add(m); }
@@ -271,7 +272,8 @@ function buildLevel2() {
       g.position.set(doorXOf(n) - 0.43 + off, 0, 0); scene2.add(g); c.doors[n] = g;
     }
     c.ball = new THREE.Mesh(ballGeo, DM.ball); c.ball.position.copy(L2.ballPos); c.ball.position.x += off; scene2.add(c.ball);
-    c.note = new THREE.Mesh(noteGeo, DM.white); c.note.position.copy(L2.notePos); c.note.position.x += off; c.note.rotation.set(-Math.PI / 2, 0, 0.3); scene2.add(c.note);
+    c.extras = new THREE.Group(); c.extras.position.x = off; c.extras.visible = false; for (const p of pX) c.extras.add(new THREE.Mesh(p.geo, p.mat)); scene2.add(c.extras);
+    c.note = new THREE.Mesh(noteGeo, DM.white); c.note.position.copy(L2.notePos); c.note.position.x += off; c.note.rotation.set(-Math.PI / 2, 0, 0.5); c.note.visible = false; scene2.add(c.note);
     return c;
   });
   for (const n of [201, 202, 203]) { L2.doorT[n] = L2.open[n] ? 1 : 0; DOOR_COL2[n] = [doorXOf(n) - 0.45, -0.1, doorXOf(n) + 0.45, 0.1]; }
@@ -303,12 +305,58 @@ function buildLevel2() {
   hit('cup', cup202.x, 0.86, cup202.z, 0.2, 0.2, 0.2, { n: 202 });
   hit('cup', L2.cup203.x, 0.86, L2.cup203.z, 0.2, 0.2, 0.2, { n: 203 });
   hit('net', xcOf(202) - 1.42, 1.2, -3.2, 0.3, 0.4, 0.3);
-  hit('note203', L2.notePos.x, 0.62, L2.notePos.z, 0.6, 0.2, 0.4);
   hit('letter', xcOf(201) + 0.1, 0.82, ROOM_Z0 + 0.32, 0.3, 0.12, 0.3);
   L2.ballHit = hit('ball', L2.ballPos.x, L2.ballPos.y, L2.ballPos.z, 0.34, 0.34, 0.34);
   L2.stairHit = hit('stairs', 0, -50, COR_Z1 - 0.2, 1.1, 2.2, 0.3);
 }
+// after the note in 203: things that weren't in 201 before (three pairs of sneakers, two steaming cups, two jackets)
+function buildExtras201(b) {
+  const xc = xcOf(201), rr = rng(77);
+  for (let p = 0; p < 3; p++) for (const sx of [-0.06, 0.06]) {
+    const x = xc - 0.85 + p * 0.3 + sx;
+    b.add(box(0.1, 0.07, 0.25), DM.white, x, 0.035, -0.42, (rr() - 0.5) * 0.06);
+    b.add(box(0.102, 0.02, 0.2), p === 0 ? M.blue : p === 1 ? M.red : DM.cloth[4], x, 0.05, -0.43);
+  }
+  for (const dx of [0.42, 0.56]) b.add(cyl(0.04, 0.035, 0.09, 10), DM.white, xc + dx, 0.83, ROOM_Z0 + 0.55);
+  b.add(plane(0.42, 0.62), DM.cloth[2], xc + 0.6, 1.15, -0.625, Math.PI);       // red track jacket on a locker door
+  b.add(plane(0.42, 0.62), DM.cloth[1], xc + 1.1, 1.18, -0.625, Math.PI);       // blue one next to it
+  for (const dx of [0.6, 1.1]) b.add(box(0.06, 0.03, 0.06), M.metalDark, xc + dx, 1.47, -0.64);
+}
+function enterG201() {
+  L2.phase = 'g201'; setObjective('回 201<small>球在妳床上……？</small>');
+  for (const c of L2.copies) c.extras.visible = true;
+}
 function setVar202(changed) { for (const c of L2.copies) { c.varA.visible = !changed; c.varB.visible = changed; } }
+function updateBall(dt) {
+  const B = L2.ballSim, p = B.p, v = B.v, xc = xcOf(201), r = 0.12;
+  if (B.rest) return;
+  v.y -= 9.8 * dt; p.addScaledVector(v, dt);
+  if (p.y < r) {
+    p.y = r;
+    if (v.y < -0.7) { const sp = spatial(p.x, p.z); sfx2.bounce({ ...sp, vol: Math.min(1, sp.vol * 1.6) * Math.min(1, -v.y / 4) }); v.y = -v.y * 0.5; }
+    else { v.y = 0; B.floor = true; }
+  }
+  if (p.y <= r + 0.001) { const f = Math.exp(-0.45 * dt); v.x *= f; v.z *= f; }
+  const xl = p.z > -3.15 ? xc - 2.25 : xc - 1.32, xr = p.z > -3.15 ? xc + 2.25 : xc + 1.32;
+  if (p.x < xl) { p.x = xl; v.x = Math.abs(v.x) * 0.6; } if (p.x > xr) { p.x = xr; v.x = -Math.abs(v.x) * 0.6; }
+  if (p.z < -4.5) { p.z = -4.5; v.z = Math.abs(v.z) * 0.6; } if (p.z > -0.8) { p.z = -0.8; v.z = -Math.abs(v.z) * 0.6; }
+  const hs = Math.hypot(v.x, v.z);
+  for (const c of L2.copies) { c.ball.position.set(p.x + c.k * MOD, p.y, p.z); c.ball.rotation.x += v.z * dt / r; c.ball.rotation.z -= v.x * dt / r; }
+  L2.ballHit.position.copy(p); L2.ballHit.updateMatrixWorld();
+  // rolling rumble on the terrazzo
+  if (S.ctx) {
+    if (!L2.roll) {
+      const ctx = S.ctx, src = ctx.createBufferSource(); src.buffer = S.brown; src.loop = true; src.start();
+      const lp = ctx.createBiquadFilter(); lp.type = 'bandpass'; lp.frequency.value = 260; lp.Q.value = 0.8;
+      const g = ctx.createGain(); g.gain.value = 0; const pn = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
+      src.connect(lp).connect(g).connect(pn).connect(S.master); L2.roll = { g, pn };
+    }
+    const sp = spatial(p.x, p.z), on = p.y <= r + 0.001;
+    setGain(L2.roll.g, on ? Math.min(0.5, hs * 0.35) * Math.min(1, sp.vol * 1.8) : 0, 0.05);
+    if (L2.roll.pn.pan) L2.roll.pn.pan.setTargetAtTime(sp.pan, S.ctx.currentTime, 0.05);
+  }
+  if (B.floor && hs < 0.04 && p.y <= r + 0.001) { B.rest = true; if (L2.roll) setGain(L2.roll.g, 0, 0.1); }
+}
 function setDoorRot(n, r) { for (const c of L2.copies) c.doors[n].rotation.y = r; }
 // room numbers: 201–203 everywhere… until you take the ball, then they keep counting
 function updatePlates() {
@@ -427,10 +475,15 @@ function startLevel2(cp) {
   initL2Audio();
   G.pos.set(xcOf(201) - 1.5 + 0.6, 0, 1.3); G.yaw = -Math.PI / 2; G.pitch = 0; G.vx = G.vz = 0;
   L2.phase = 'k202'; setObjective('去 202 找美心<small>她們說好吃完飯一起去打籃球</small>');
-  if (cp === 'l2-203' || cp === 'l2-stairs') {
+  if (cp === 'l2-203' || cp === 'l2-stairs' || cp === 'l2-201') {
     L2.answered202 = true; L2.open[202] = true; L2.doorT[202] = 1; L2.phase = 'k203';
     setObjective('去 203 找莉華<small>美心的紙條說她們先去 203</small>');
     G.pos.set(doorXOf(202) + 1.2, 0, 1.3);
+  }
+  if (cp === 'l2-201') {
+    L2.open[203] = true; L2.doorT[203] = 1; L2.entered203 = true; L2.changed202 = true; setVar202(true);
+    G.pos.set(doorXOf(203) + 0.4, 0, 1.2); G.yaw = Math.PI / 2;
+    enterG201();
   }
   if (cp === 'l2-stairs') {
     L2.open[203] = true; L2.doorT[203] = 1; L2.entered203 = true; L2.changed202 = true; setVar202(true);
@@ -445,6 +498,7 @@ function startLevel2(cp) {
 function takeBall(silent) {
   L2.phase = 'stairs'; L2.holding = true;
   for (const c of L2.copies) c.ball.visible = false; L2.heldBall.visible = true;
+  if (L2.roll) setGain(L2.roll.g, 0, 0.05); if (L2.ballSim) L2.ballSim.rest = true;
   { const i = hits2.indexOf(L2.ballHit); if (i >= 0) hits2.splice(i, 1); }
   L2.extension = true; L2.pickMod = L2.mod; L2.stairMod = L2.mod + 4; updatePlates();
   if (L2.audio) setGain(L2.audio.bus, 0, 0.02);
@@ -466,9 +520,8 @@ function label2(h) {
     case 'ladder': return L2.onBunk ? null : '爬上上舖';
     case 'radio': return L2.radioOn[n] ? '關掉收音機' : '收音機';
     case 'locker': return n === 201 ? '妳的鐵櫃' : n === 202 ? '美心的鐵櫃' : '莉華的鐵櫃';
-    case 'cup': return n === 202 ? (L2.phase === 's202' ? '美心的茶杯（下面壓著紙）' : '美心的茶杯') : '桌上的杯子';
+    case 'cup': return n === 202 ? (L2.phase === 's202' ? '美心的茶杯（下面壓著紙）' : '美心的茶杯') : (L2.phase === 's203' ? '美心的茶杯？（下面壓著紙）' : '美心的茶杯');
     case 'net': return '掛籃球的網袋';
-    case 'note203': return L2.phase === 's203' ? '枕頭上的紙條' : (L2.phase === 'g201' || L2.phase === 'stairs' ? '莉華的枕頭' : null);
     case 'letter': return '家裡寄來的信';
     case 'ball': return L2.phase === 'g201' ? '拿起籃球' : '籃球';
     case 'stairs': return L2.extension ? '推開樓梯間的門' : null;
@@ -492,7 +545,7 @@ function interact2() {
     } else if (n === 203) {
       if (L2.phase === 'k202' || L2.phase === 's202') { toast('先去 202 找美心。', 2); return; }
       if (!L2.knocked203) { sfx2.knock(); G.busy = true; setTimeout(() => { toast('沒有人回應。', 2.5); L2.knocked203 = true; G.busy = false; }, 1800); }
-      else { openDoor2(203); L2.phase = 's203'; setObjective('莉華也不在<small>看看房間裡</small>'); }
+      else { openDoor2(203); L2.phase = 's203'; L2.hintT = 0; for (const c of L2.copies) c.note.visible = true; setObjective('莉華也不在<small>桌上有個杯子還在冒煙</small>'); }
     }
   } else if (u.type === 'roll') {
     showNote(['晚間點名表', '201　秀琴 ✓　春美 ✓　玉珠 ✓　0347 未歸', '202　麗卿 ✓　淑芬 ✓　月娥 ✓　美心 未歸', '203　碧霞 ✓　素貞 ✓　阿蘭 ✓　莉華 未歸', '', '　　　　22:00 熄燈　舍監查房'], null);
@@ -506,16 +559,14 @@ function interact2() {
     if (n === 202 && L2.phase === 's202') {
       sfx.clink(0, 0.5);
       showNote(['我們先去 203 叫莉華。', '妳換好衣服就過來。'], '——美心', () => { L2.phase = 'k203'; setObjective('去 203 找莉華<small>美心的紙條說她們先去 203</small>'); });
+    } else if (n === 203 && L2.phase === 's203') {
+      sfx.clink(0, 0.5); toast('美心的杯子。……還是溫的。', 2.5);
+      for (const c of L2.copies) c.note.visible = false;
+      showNote(['球在妳床上。'], null, () => { setTimeout(() => toast('……這筆跡，好像是妳自己的。', 3.5), 400); enterG201(); });
     } else if (n === 203) toast('美心的杯子。……還是溫的。', 3);
     else toast('茶已經涼了。', 2);
   } else if (u.type === 'net') toast('掛籃球的網袋，空的。', 2.5);
-  else if (u.type === 'note203' && L2.phase === 's203') {
-    for (const c of L2.copies) c.note.visible = false;
-    showNote(['球在妳床上。'], null, () => {
-      setTimeout(() => toast('……這筆跡，好像是妳自己的。', 3.5), 400);
-      L2.phase = 'g201'; setObjective('回 201，看看妳的床<small>左邊上舖，名條寫著 0347</small>');
-    });
-  } else if (u.type === 'letter') {
+  else if (u.type === 'letter') {
     showNote(['阿女：', '天冷了，衫褲著穿較燒咧。', '工廠若是傷辛苦就轉來，', '厝內攏好，免煩惱。'], '阿母　十一月廿日');
   } else if (u.type === 'ball') {
     if (L2.phase === 'g201') takeBall(false); else toast('一顆籃球。', 1.5);
@@ -630,6 +681,13 @@ function update2(dt) {
     s.material.opacity = 0.2 * Math.sin(t * Math.PI); s.visible = L2.phase !== 'k202' && L2.phase !== 's202';
   }
   if (L2.holding) L2.heldBall.position.y = -0.2 + Math.sin(L2.t * 2) * 0.005;
+  // back in 201 after the note: the ball drops off your bunk and rolls across the floor
+  if (L2.phase === 'g201' && !L2.ballSim && rNow === 201) {
+    L2.ballSim = { p: new THREE.Vector3(xcOf(201) - 1.4, 1.72, -4.7), v: new THREE.Vector3(1.0, 1.1, 0.75), floor: false };
+  }
+  if (L2.ballSim && !L2.holding) updateBall(dt);
+  // a nudge if you can't find the note in 203
+  if (L2.phase === 's203' && rNow === 203) { L2.hintT = (L2.hintT || 0) + dt; if (L2.hintT > 22 && !L2.hinted) { L2.hinted = true; toast('桌上那個杯子，還在冒煙……', 3.5); } }
   // --- audio ---
   if (S.ctx && L2.audio) {
     const A = L2.audio;

@@ -153,6 +153,7 @@ const CHECKPOINTS = [
   ['l1-out', '第一關　食堂｜打卡下班'],
   ['l2', '第二關　宿舍｜開場（走廊）'],
   ['l2-203', '第二關　宿舍｜去 203 找莉華'],
+  ['l2-201', '第二關　宿舍｜讀完 203 的紙條'],
   ['l2-stairs', '第二關　宿舍｜拿到籃球之後'],
 ];
 const levelSel = $('levelSel');
@@ -274,6 +275,19 @@ tui.layer.addEventListener('pointermove', (e) => {
   }
 });
 const endTouch = (e) => { if (e.pointerId === joy.id) joyReset(); if (e.pointerId === look.id) look.id = null; };
+// rotating the phone: iOS can leave the page scrolled/offset and drop touches mid-gesture,
+// so the on-screen buttons stop lining up with where you tap. Reset everything and re-measure.
+function afterRotate() {
+  window.scrollTo(0, 0); document.documentElement.scrollTop = 0; document.body.scrollTop = 0;
+  joyReset(); look.id = null; look.px = look.py = 0;
+  if (tui.eatDown) { tui.eatDown = false; mouseDown = false; tui.eat.classList.remove('down'); }
+  tui.act.classList.remove('down');
+  resize();
+}
+const settle = () => { afterRotate(); [120, 400, 900].forEach(t => setTimeout(afterRotate, t)); };
+window.addEventListener('orientationchange', settle);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { if (MOBILE) settle(); });
+window.addEventListener('resize', () => { if (MOBILE) afterRotate(); });
 tui.layer.addEventListener('pointerup', endTouch); tui.layer.addEventListener('pointercancel', endTouch);
 function tbtn(el, down, up) {
   el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (G.running) down(); }, { passive: false });
