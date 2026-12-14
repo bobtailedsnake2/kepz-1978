@@ -483,7 +483,12 @@ function renderL2(cam = camera) {
 }
 
 /* ---------- stepping through the locker opening (both ways) ---------- */
+// only in room 201, right in front of / inside your open locker (not in the corridor on the other side of the wall)
+function inLockerMouth() {
+  return L2.lockerOpen && L2.lockerT > 0.5 && G.pos.z > -1.05 && G.pos.z < -0.16 && Math.abs(G.pos.x - L2.lockerX) < 0.24;
+}
 function enterLow() {
+  if (canStand(G.pos.x + PORTAL_P.x, G.pos.z + PORTAL_P.z, 0) === null) return;   // never drop the player somewhere they can't stand
   G.pos.add(PORTAL_P); G.y = 0; ZONE.camY = EYE; L2.zone = 'stairs';
   if (L2.audio) { setGain(L2.audio.radio, 0, 1.2); setGain(L2.audio.bus, 0, 0.6); }
   if (!ZONE.saidDown) { ZONE.saidDown = true; setObjective('往下走<small>樓梯間</small>'); }

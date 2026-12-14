@@ -647,7 +647,7 @@ function update2(dt) {
     const spd = Math.hypot(G.vx, G.vz); G.spd = spd;
     if (spd > 0.02) { G.pos.x += G.vx * dt; G.pos.z += G.vz * dt; G.bob += dt * spd * 2.6; G.stepT -= dt * spd; if (G.stepT <= 0) { G.stepT = 1.5; sfx.step(); } }
     // the open locker is something you can walk into
-    if (L2.lockerOpen && L2.lockerT > 0.5 && G.pos.z > -1.05 && Math.abs(G.pos.x - L2.lockerX) < 0.24) G.pos.x = Math.max(L2.lockerX - 0.2, Math.min(L2.lockerX + 0.2, G.pos.x));
+    if (inLockerMouth()) G.pos.x = Math.max(L2.lockerX - 0.2, Math.min(L2.lockerX + 0.2, G.pos.x));
     else collide2(G.pos);
     if (G.pos.x >= MOD_X0 + MOD) { G.pos.x -= MOD; L2.mod++; updatePlates(); }
     else if (G.pos.x < MOD_X0) { G.pos.x += MOD; L2.mod--; updatePlates(); }
@@ -696,7 +696,7 @@ function update2(dt) {
   if (L2.lockerOpen && L2.lockerT < 1) { L2.lockerT = Math.min(1, L2.lockerT + dt / 1.1); }
   if (L2.copies) { const a = -(1 - Math.pow(1 - (L2.lockerT || 0), 3)) * 1.9; for (const c of L2.copies) c.lockerDoor.rotation.y = L2.lockerOpen ? a : 0; }
   // walk into the open locker: past its front you are on the far side (see renderL2)
-  if (L2.lockerOpen && G.pos.z > -0.48 && Math.abs(G.pos.x - L2.lockerX) < 0.25) enterLow();
+  if (inLockerMouth() && G.pos.z > -0.48) enterLow();
   // back in 201 after the note: the ball drops off your bunk and rolls across the floor
   if (L2.phase === 'g201' && !L2.ballSim && rNow === 201) {
     L2.ballSim = { p: new THREE.Vector3(xcOf(201) - 1.4, 1.72, -4.7), v: new THREE.Vector3(1.0, 1.1, 0.75), floor: false };
