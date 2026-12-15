@@ -214,7 +214,7 @@ function addHeap(tray, slot, mat, amount = 1) {
 }
 const tray = makeTray();
 const trayHeaps = [];
-const camera = new THREE.PerspectiveCamera(68, 16 / 9, 0.04, 80);
+const camera = new THREE.PerspectiveCamera(68, 16 / 9, 0.07, 80);   // near plane not too close: keeps depth precise on phones
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 const HELD_POS = new THREE.Vector3(0.0, -0.27, -0.47);

@@ -215,6 +215,8 @@ function room(b, n, names, seed, opts = {}) {
 // the player's x wraps inside one module while L2.mod counts modules walked
 const MOD = 15, MOD_X0 = -2.5, COPIES = [-3, -2, -1, 0, 1, 2, 3], STAIR_LOCAL = -1.0;
 function buildLevel2() {
+  // same textured surface built twice (wall pieces meeting, floors, ceilings): share world-space UVs so overlaps don't shimmer
+  M.wall.userData.worldUV = 2; M.ceil.userData.worldUV = 3; DM.floor.userData.worldUV = 1.4;
   if (L2.built) return; L2.built = true;
   const X0 = MOD_X0, X1 = MOD_X0 + MOD;
   d2B.add(plane(MOD, COR_Z1, 1.4), DM.floor, (X0 + X1) / 2, 0.001, COR_Z1 / 2, 0, -Math.PI / 2);
@@ -318,6 +320,22 @@ function buildLevel2() {
   L2.stairHit = hit('stairs', 0, -50, COR_Z1 - 0.2, 1.1, 2.2, 0.3);
   L2.lockerHit = hit('lockerDown', L2.lockerX, 0.9, -0.75, 0.5, 1.8, 0.3); L2.lockerHit.position.y = -50;
   buildLow();
+  settleDepth();
+}
+// Everything that sits on a wall / floor / ceiling (trim, dado, signs, windows, furniture) wins a depth tie against it;
+// floors lose ties against walls. Stops the flicker where two surfaces share a plane.
+function settleDepth() {
+  const base = new Set([M.wall, DM.wall, DM.lockerSide, ZONE.concrete]), back = new Set([DM.floor, M.floor, M.ceil, DM.ceil]), front = new Set([DM.doorFrame, M.cork]);
+  const seen = new Set();
+  scene2.traverse(o => {
+    if (!o.isMesh && !o.isSprite) return;
+    for (const mt of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (!mt || seen.has(mt) || mt === M.hit || mt.isShaderMaterial) continue; seen.add(mt);
+      if (base.has(mt)) continue;
+      mt.polygonOffset = true;
+      if (back.has(mt)) { mt.polygonOffsetFactor = 1; mt.polygonOffsetUnits = 2; } else if (front.has(mt)) { mt.polygonOffsetFactor = -2; mt.polygonOffsetUnits = -8; } else { mt.polygonOffsetFactor = -1; mt.polygonOffsetUnits = -4; }
+    }
+  });
 }
 // after the note in 203: things that weren't in 201 before (three pairs of sneakers, two steaming cups, two jackets)
 function buildExtras201(b) {
@@ -772,4 +790,21 @@ function update2(dt) {
   if (MOBILE) { tui.act.classList.toggle('ready', !!lab || !!L2.onBunk || !!L2.note); tui.act.textContent = L2.note ? '收起' : (L2.onBunk && !lab ? '下來' : '互動'); tui.eat.classList.remove('show'); }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) ui.toast.style.opacity = 0; }
 }
-window.__kepz.l2 = { lockerSnd: () => lockerSound(), creak: () => sfx.creak(), L2, Z: () => ZONE, goStairs: () => startDescent(), goCourt: () => goCourt(), ground: (x, z, y) => groundAt(x, z, y), stand: (x, z, y) => canStand(x, z, y), uz: (n, dt) => { for (let i = 0; i < n; i++) updateZone(dt); }, iz: () => interactZone(), start: startLevel2, hit(type, key, val) { L2.curHit = hits2.find(h => h.userData.type === type && (key ? h.userData[key] === val : true)); interact2(); }, step(n, dt) { for (let i = 0; i < n; i++) update2(dt); }, pose(x, z, yaw, pitch = 0) { G.pos.set(x, 0, z); G.yaw = yaw; G.pitch = pitch; camera.position.set(x, EYE, z); camera.rotation.set(pitch, yaw, 0); } };
+window.__kepz.l2 = { dumpTris(box) {
+    const out = [], v = new THREE.Vector3(); let id = 0; const matIds = new Map();
+    scene2.updateMatrixWorld(true);
+    scene2.traverse(o => {
+      if (!o.isMesh || !o.visible || o.material === M.hit) return; let vis = true; for (let p = o.parent; p; p = p.parent) if (!p.visible) vis = false; if (!vis) return;
+      const g = o.geometry, pos = g.attributes.position, idx = g.index, n = idx ? idx.count : pos.count; id++;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      const matOf = (i) => { if (!Array.isArray(o.material)) return o.material; for (const gr of g.groups) if (i >= gr.start && i < gr.start + gr.count) return o.material[gr.materialIndex]; return o.material[0]; };
+      for (let i = 0; i < n; i += 3) {
+        const mt = matOf(i); if (!mt || mt.visible === false) continue; if (!matIds.has(mt)) { matIds.set(mt, matIds.size); let nm = ''; for (const [k, v] of Object.entries(DM)) if (v === mt || (Array.isArray(v) && v.includes(mt))) nm = 'DM.' + k; for (const [k, v] of Object.entries(M)) if (v === mt) nm = 'M.' + k; mt.userData.dbgName = nm || (mt.map ? 'tex' : 'col' + (mt.color ? mt.color.getHexString() : '')); }
+        const tri = [];
+        for (let k = 0; k < 3; k++) { v.fromBufferAttribute(pos, idx ? idx.getX(i + k) : i + k).applyMatrix4(o.matrixWorld); tri.push(+v.x.toFixed(4), +v.y.toFixed(4), +v.z.toFixed(4)); }
+        if (box && (tri[0] < box[0] || tri[0] > box[1] || tri[2] < box[2] || tri[2] > box[3])) continue;
+        out.push([id, matIds.get(mt) + ':' + mt.userData.dbgName, (mt.side === THREE.DoubleSide ? 2 : mt.side === THREE.BackSide ? 1 : 0)].concat(tri));
+      }
+    });
+    return out;
+  }, lockerSnd: () => lockerSound(), creak: () => sfx.creak(), L2, Z: () => ZONE, goStairs: () => startDescent(), goCourt: () => goCourt(), ground: (x, z, y) => groundAt(x, z, y), stand: (x, z, y) => canStand(x, z, y), uz: (n, dt) => { for (let i = 0; i < n; i++) updateZone(dt); }, iz: () => interactZone(), start: startLevel2, hit(type, key, val) { L2.curHit = hits2.find(h => h.userData.type === type && (key ? h.userData[key] === val : true)); interact2(); }, step(n, dt) { for (let i = 0; i < n; i++) update2(dt); }, pose(x, z, yaw, pitch = 0) { G.pos.set(x, 0, z); G.yaw = yaw; G.pitch = pitch; camera.position.set(x, EYE, z); camera.rotation.set(pitch, yaw, 0); } };

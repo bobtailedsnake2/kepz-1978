@@ -349,7 +349,25 @@ class Builder {
   }
   build() {
     const out = [];
-    for (const [mat, geos] of this.buckets) out.push({ mat, geo: mergeGeometries(geos, false) });
+    for (const [mat, geos] of this.buckets) {
+      if (mat.userData.worldUV) for (const g of geos) worldUV(g, mat.userData.worldUV);
+      out.push({ mat, geo: mergeGeometries(geos, false) });
+    }
     return out;
+  }
+}
+
+// Texture coordinates taken from world position (per face direction), so two overlapping pieces of the same
+// textured wall/floor/ceiling look identical where they touch — no shimmering seams when they share a plane.
+const _wa = new THREE.Vector3(), _wb = new THREE.Vector3(), _wc = new THREE.Vector3();
+function worldUV(g, s) {
+  const p = g.attributes.position, uv = g.attributes.uv; if (!uv || g.index) return;
+  for (let i = 0; i < p.count; i += 3) {
+    _wa.fromBufferAttribute(p, i); _wb.fromBufferAttribute(p, i + 1).sub(_wa); _wc.fromBufferAttribute(p, i + 2).sub(_wa); _wb.cross(_wc);
+    const ax = Math.abs(_wb.x), ay = Math.abs(_wb.y), az = Math.abs(_wb.z);
+    for (let k = 0; k < 3; k++) {
+      const x = p.getX(i + k), y = p.getY(i + k), z = p.getZ(i + k);
+      if (ay >= ax && ay >= az) uv.setXY(i + k, x / s, z / s); else if (ax >= az) uv.setXY(i + k, z / s, y / s); else uv.setXY(i + k, x / s, y / s);
+    }
   }
 }

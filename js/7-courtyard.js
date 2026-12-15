@@ -191,9 +191,9 @@ function glowTex() { return textTex(64, 64, (g) => { const gr = g.createRadialGr
 function buildCourt() {
   const sc = ZONE.courtG = new THREE.Group(), b = new Builder(), col = ZONE.ccol = [];
   sc.position.copy(COURT_O).add(LOW_OFF); scene2.add(sc);
-  const concrete = lam({ map: makeTex(64, 64, (g) => { g.fillStyle = '#5d605f'; g.fillRect(0, 0, 64, 64); grain(g, 64, 64, 18); blots(g, 64, 64, 4, 'rgba(20,20,18,.2)', 4, 18); }) });
+  const concrete = ZONE.concrete = lam({ map: makeTex(64, 64, (g) => { g.fillStyle = '#5d605f'; g.fillRect(0, 0, 64, 64); grain(g, 64, 64, 18); blots(g, 64, 64, 4, 'rgba(20,20,18,.2)', 4, 18); }) });
   b.add(plane(CT.hw * 2, CT.hd * 2, 4), concrete, 0, -0.002, 0, 0, -Math.PI / 2);
-  b.add(plane(29, 16), lam({ map: courtTex() }), 0, 0.003, 0, 0, -Math.PI / 2);
+  b.add(plane(29, 16), lam({ map: courtTex() }), 0, 0.012, 0, 0, -Math.PI / 2);
   // the four dorm blocks around the courtyard
   const H = CT.floors * CT.fh + 0.6;
   // most rooms around the courtyard are dark; a few windows are lit
@@ -447,7 +447,9 @@ function dormLighting(dt, cx, cz) {
   L2.pool.forEach((l, i) => {
     const f = near[i]; WS.poolPos[i] = WS.poolPos[i] || new THREE.Vector3();
     if (!f) { WS.poolI[i] = 0; return; }
-    WS.poolPos[i].set(f[0][0], H2 - 0.2, f[0][1]); WS.poolI[i] = 1.6 * lv * Math.max(0, Math.min(1, (9 - f[1]) / 3));
+    // fade a light out as it nears the first fixture that didn't make the pool, so lights never pop when the order changes
+    const dOut = near[L2.pool.length] ? near[L2.pool.length][1] : 99, swap = Math.max(0, Math.min(1, (dOut - f[1]) / 1.5));
+    WS.poolPos[i].set(f[0][0], H2 - 0.2, f[0][1]); WS.poolI[i] = 1.6 * lv * swap * Math.max(0, Math.min(1, (9 - f[1]) / 3));
   });  // still in the room: what you see through the locker is lit and fogged like the room
   if (L2.zone === 'dorm') { WS.low.fog.copy(WS.dorm.fog); WS.low.near = WS.dorm.near; WS.low.far = WS.dorm.far; WS.low.amb = WS.dorm.amb; WS.low.poolK = 1; }
 }
@@ -569,7 +571,8 @@ function updateZone(dt) {
     ZONE.stL.forEach((l, i) => {
       const n = near[i]; if (!n) { l.intensity = 0; return; }
       l.position.copy(n[0]); const bad = n[2] === 1 || n[2] === 6, fl = bad && Math.random() < 0.06 ? 0.15 : 1;
-      l.intensity = 0.75 * fl * clamp01((6 - n[1]) / 2.5);
+      const dOut = near[ZONE.stL.length] ? near[ZONE.stL.length][1] : 99;
+      l.intensity = 0.75 * fl * clamp01((6 - n[1]) / 2.5) * clamp01((dOut - n[1]) / 1.2);
       ZONE.bulbs[n[2]].material.color.setScalar(fl < 1 ? 0.25 : 1);
     });
   }
