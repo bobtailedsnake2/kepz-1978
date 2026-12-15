@@ -517,6 +517,7 @@ function lockerSound() {
 }
 function openLocker(silent) {
   if (L2.lockerOpen) return; L2.lockerOpen = true; L2.lockerT = silent ? 1 : 0;
+  if (L2.audio) { setGain(L2.audio.bus, 0, 0.05); setGain(L2.audio.radio, 0, 0.15); }
   if (!silent) { lockerSound(); setTimeout(() => sayLine('（身後）嘰——　鐵櫃的門，自己開了。', 3.4), 250); }
   setObjective('往下走');
 }
@@ -720,7 +721,7 @@ function update2(dt) {
   // --- audio ---
   if (S.ctx && L2.audio) {
     const A = L2.audio;
-    if (!L2.extension) {
+    if (!L2.extension && !L2.lockerOpen) {
       scheduleMusic();
       const mx = xcOf(L2.musicRoom), mz = -2.6, sp = spatial(mx, mz), inside = rNow === L2.musicRoom;
       A.lp.frequency.setTargetAtTime(inside ? 4000 : 700, S.ctx.currentTime, 0.1);
@@ -730,7 +731,8 @@ function update2(dt) {
     // radios in 202 / 203: loud in the room, faint through the open door
     let rad = 0;
     for (const n of [202, 203]) if (L2.radioOn[n] && (L2.open[n] || rNow === n)) { const sp = spatial(xcOf(n) - 0.38, ROOM_Z0 + 0.3); rad = Math.max(rad, (rNow === n ? 0.55 : 0.18) * Math.min(1, sp.vol * 2.2)); }
-    setGain(A.radio, rad, 0.2);
+    if (L2.lockerOpen) rad = 0;   // once your locker is open, no more music or radio
+    setGain(A.radio, rad, L2.lockerOpen ? 0.15 : 0.2);
     // ball bouncing somewhere past the stairwell door
     if (L2.extension && !L2.ended) {
       L2.dribbleT -= dt;

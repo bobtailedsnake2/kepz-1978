@@ -490,11 +490,12 @@ function inLockerMouth() {
 function enterLow() {
   if (canStand(G.pos.x + PORTAL_P.x, G.pos.z + PORTAL_P.z, 0) === null) return;   // never drop the player somewhere they can't stand
   G.pos.add(PORTAL_P); G.y = 0; ZONE.camY = EYE; L2.zone = 'stairs';
-  if (L2.audio) { setGain(L2.audio.radio, 0, 1.2); setGain(L2.audio.bus, 0, 0.6); }
+  if (L2.audio) { setGain(L2.audio.radio, 0, 0.1); setGain(L2.audio.bus, 0, 0.1); }
+  setGain(S.hum, 0, 0.35);   // inside the locker the fluorescent hum is gone
   if (!ZONE.saidDown) { ZONE.saidDown = true; setObjective('往下走'); }
   toastT = 0; ui.toast.style.opacity = 0;
 }
-function leaveLow() { G.pos.sub(PORTAL_P); G.y = 0; L2.zone = 'dorm'; }
+function leaveLow() { G.pos.sub(PORTAL_P); G.y = 0; L2.zone = 'dorm'; setGain(S.hum, 0.45, 0.35); }
 const startDescent = () => { };   // (kept for old hooks: you simply walk in now)
 const goStairs = startDescent;
 
@@ -624,6 +625,7 @@ function goCourt() {
   buildLow();
   ZONE.doorOpen = true; ZONE.doorT = 1; ZONE.door.rotation.y = -1.75; ZONE.lampK = 1;
   L2.zone = 'court'; ZONE.saidCourt = true; ZONE.said1F = true; ZONE.saidDown = true;
+  setGain(S.hum, 0, 0.1); if (L2.audio) { setGain(L2.audio.radio, 0, 0.1); setGain(L2.audio.bus, 0, 0.1); }
   G.pos.set(COURT_O.x + LOW_OFF.x, 0, COURT_O.z + 16.6 + LOW_OFF.z); G.y = COURT_O.y; ZONE.camY = G.y + EYE; G.yaw = 0; G.pitch = 0.04; G.vx = G.vz = 0;
   for (let i = 0; i < 5; i++) { ZONE.lampOn[i] = false; ZONE.bulbs[i].material.color.setHex(0x22302c); }
   setObjective('中庭的籃球場<small>沒有人</small>');
