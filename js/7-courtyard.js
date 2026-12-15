@@ -189,8 +189,9 @@ function windowTex(curtain) {
 }
 function glowTex() { return textTex(64, 64, (g) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(230,255,245,1)'); gr.addColorStop(0.25, 'rgba(180,240,220,.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); }); }
 function buildCourt() {
-  const sc = ZONE.courtG = new THREE.Group(), b = new Builder(), col = ZONE.ccol = [];
+  const sc = ZONE.courtG = new THREE.Group(), b = new Builder(), bF = new Builder(), col = ZONE.ccol = [];
   sc.position.copy(COURT_O).add(LOW_OFF); scene2.add(sc);
+  ZONE.facadeG = new THREE.Group(); ZONE.coreG = new THREE.Group(); sc.add(ZONE.facadeG, ZONE.coreG); ZONE.shoes = [];
   const concrete = ZONE.concrete = lam({ map: makeTex(64, 64, (g) => { g.fillStyle = '#5d605f'; g.fillRect(0, 0, 64, 64); grain(g, 64, 64, 18); blots(g, 64, 64, 4, 'rgba(20,20,18,.2)', 4, 18); }) });
   b.add(plane(CT.hw * 2, CT.hd * 2, 4), concrete, 0, -0.002, 0, 0, -Math.PI / 2);
   b.add(plane(29, 16), lam({ map: courtTex() }), 0, 0.012, 0, 0, -Math.PI / 2);
@@ -209,33 +210,33 @@ function buildCourt() {
     const along = (t, y, out = 0) => { const c = Math.cos(f.ry), s2 = Math.sin(f.ry); return [f.cx + t * c + out * s2, y, f.cz - t * s2 + out * c]; };
     if (!hall) {
       const [wx, , wz] = along(0, 0, -0.25);
-      b.add(box(f.ry % Math.PI === 0 ? f.len + 0.6 : 0.5, H, f.ry % Math.PI === 0 ? 0.5 : f.len + 0.6, 3), DM.wall, wx, H / 2, wz);
-      const [dx, , dz] = along(0, 0, 0.01); b.add(plane(f.len, 1.1, 1.2), DM.dado, dx, 0.55, dz, f.ry);
+      bF.add(box(f.ry % Math.PI === 0 ? f.len + 0.6 : 0.5, H, f.ry % Math.PI === 0 ? 0.5 : f.len + 0.6, 3), DM.wall, wx, H / 2, wz);
+      const [dx, , dz] = along(0, 0, 0.01); bF.add(plane(f.len, 1.1, 1.2), DM.dado, dx, 0.55, dz, f.ry);
     } else {
       // x runs opposite to t on this face; leave a 1.1 m doorway at t = 0
       const z0 = CT.hd, z1 = CT.hd + 0.5, L = f.len / 2 + 0.3, dw = 0.55, dh = 2.15;
-      b.add(box(L - dw, H, 0.5, 3), DM.wall, -(dw + L) / 2, H / 2, (z0 + z1) / 2); b.add(box(L - dw, H, 0.5, 3), DM.wall, (dw + L) / 2, H / 2, (z0 + z1) / 2);
-      b.add(box(dw * 2, H - dh, 0.5, 3), DM.wall, 0, (H + dh) / 2, (z0 + z1) / 2);
-      for (const sd of [-1, 1]) b.add(plane(f.len / 2 - dw, 1.1, 1.2), DM.dado, sd * (dw + f.len / 2) / 2, 0.55, z0 - 0.01, Math.PI);
-      for (const sd of [-1, 1]) b.add(box(0.06, dh, 0.56), DM.doorFrame, sd * (dw + 0.03), dh / 2, (z0 + z1) / 2);
-      b.add(box(dw * 2 + 0.12, 0.06, 0.56), DM.doorFrame, 0, dh + 0.03, (z0 + z1) / 2);
-      b.add(plane(0.84, 0.42), lam({ map: sloganTex('中　庭', '晚間活動　21:30 前回寢', '#1d3d8a') }), 0, 2.38, z1 + 0.01, 0);   // above the door, hallway side
+      bF.add(box(L - dw, H, 0.5, 3), DM.wall, -(dw + L) / 2, H / 2, (z0 + z1) / 2); bF.add(box(L - dw, H, 0.5, 3), DM.wall, (dw + L) / 2, H / 2, (z0 + z1) / 2);
+      bF.add(box(dw * 2, H - dh, 0.5, 3), DM.wall, 0, (H + dh) / 2, (z0 + z1) / 2);
+      for (const sd of [-1, 1]) bF.add(plane(f.len / 2 - dw, 1.1, 1.2), DM.dado, sd * (dw + f.len / 2) / 2, 0.55, z0 - 0.01, Math.PI);
+      for (const sd of [-1, 1]) bF.add(box(0.06, dh, 0.56), DM.doorFrame, sd * (dw + 0.03), dh / 2, (z0 + z1) / 2);
+      bF.add(box(dw * 2 + 0.12, 0.06, 0.56), DM.doorFrame, 0, dh + 0.03, (z0 + z1) / 2);
+      bF.add(plane(0.84, 0.42), lam({ map: sloganTex('中　庭', '晚間活動　21:30 前回寢', '#1d3d8a') }), 0, 2.38, z1 + 0.01, 0);   // above the door, hallway side
     }
     for (let fl = 0; fl < CT.floors; fl++) {
       const y0 = fl * CT.fh;
-      if (fl > 0) { const [sx, , sz] = along(0, y0, 0.15); b.add(box(f.ry % Math.PI === 0 ? f.len : 0.3, 0.18, f.ry % Math.PI === 0 ? 0.3 : f.len), DM.wall, sx, y0, sz); }
+      if (fl > 0) { const [sx, , sz] = along(0, y0, 0.15); bF.add(box(f.ry % Math.PI === 0 ? f.len : 0.3, 0.18, f.ry % Math.PI === 0 ? 0.3 : f.len), DM.wall, sx, y0, sz); }
       for (let t = -f.len / 2 + 2; t < f.len / 2 - 1; t += 3.2) {
         if (fl === 0 && Math.abs(t) < 2) continue;          // the doorway area on the ground floor
         const [x, y, z] = along(t, y0 + 1.75, 0.02);
-        const lit = rr(); b.add(plane(1.3, 1.25), lit < 0.78 ? ZONE.winDark : ZONE.winMats[lit < 0.88 ? 0 : 1 + ((rr() * 3) | 0)], x, y, z, f.ry);
+        const lit = rr(); bF.add(plane(1.3, 1.25), lit < 0.78 ? ZONE.winDark : ZONE.winMats[lit < 0.88 ? 0 : 1 + ((rr() * 3) | 0)], x, y, z, f.ry);
         if (fl > 0 && rr() < 0.3) {                          // laundry on a pole under the window
-          const [lx, ly, lz] = along(t, y0 + 1.0, 0.5); b.add(cyl(0.015, 0.015, 1.6, 4), M.metalDark, lx, ly, lz, f.ry, 0, Math.PI / 2);
-          for (let k = 0; k < 3; k++) { const [cx2, cy2, cz2] = along(t - 0.5 + k * 0.5, y0 + 0.72, 0.5); b.add(plane(0.36, 0.5), DM.cloth[(rr() * 7) | 0], cx2, cy2, cz2, f.ry); }
+          const [lx, ly, lz] = along(t, y0 + 1.0, 0.5); bF.add(cyl(0.015, 0.015, 1.6, 4), M.metalDark, lx, ly, lz, f.ry, 0, Math.PI / 2);
+          for (let k = 0; k < 3; k++) { const [cx2, cy2, cz2] = along(t - 0.5 + k * 0.5, y0 + 0.72, 0.5); bF.add(plane(0.36, 0.5), DM.cloth[(rr() * 7) | 0], cx2, cy2, cz2, f.ry); }
         }
       }
     }
     // ground-floor doors
-    for (const t of hall ? [-f.len / 2 + 6, f.len / 2 - 6] : [0, -f.len / 2 + 6, f.len / 2 - 6]) { const [x, , z] = along(t, 0, 0.04); b.add(box(f.ry % Math.PI === 0 ? 1.0 : 0.06, 2.1, f.ry % Math.PI === 0 ? 0.06 : 1.0), DM.door, x, 1.05, z); }
+    for (const t of hall ? [-f.len / 2 + 6, f.len / 2 - 6] : [0, -f.len / 2 + 6, f.len / 2 - 6]) { const [x, , z] = along(t, 0, 0.04); bF.add(box(f.ry % Math.PI === 0 ? 1.0 : 0.06, 2.1, f.ry % Math.PI === 0 ? 0.06 : 1.0), DM.door, x, 1.05, z); }
   }
   // hoops (steel post, wooden board, orange rim, net)
   const rimMat = lam({ color: 0xd2561f }), boardMat = lam({ map: textTex(64, 48, (g) => { g.fillStyle = '#e4e0d2'; g.fillRect(0, 0, 64, 48); grain(g, 64, 48, 14); g.strokeStyle = '#1b1b19'; g.lineWidth = 3; g.strokeRect(2, 2, 60, 44); g.strokeRect(22, 22, 20, 16); }) });
@@ -274,10 +275,11 @@ function buildCourt() {
       const z = -0.5 + p2 * 0.5 + side * 0.068;
       const shoe = makeSneaker(side, mats);
       shoe.position.set(0.2 + (side > 0 ? 0.004 : 0), 0, z);
-      sc.add(shoe);
+      sc.add(shoe); (ZONE.shoes[p2] = ZONE.shoes[p2] || []).push(shoe);
     }
   }
-  for (const p of b.build()) sc.add(new THREE.Mesh(p.geo, p.mat));
+  for (const p of b.build()) ZONE.coreG.add(new THREE.Mesh(p.geo, p.mat));
+  for (const p of bF.build()) ZONE.facadeG.add(new THREE.Mesh(p.geo, p.mat));
   ZONE.placedBall = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 8), DM.ball); ZONE.placedBall.position.set(-0.25, 0.12, 0); ZONE.placedBall.visible = false; sc.add(ZONE.placedBall);
   ZONE.ctHit = (() => { const m = new THREE.Mesh(box(1.4, 0.6, 1.8), M.hit); m.position.set(0, 0.3, 0); m.userData = { type: 'place' }; sc.add(m); return m; })();
   // the door from the 1F hallway (opens into the courtyard)
@@ -614,7 +616,7 @@ function lowState(dt, L) {
   WS.low.fog.copy(WS.dorm.fog).lerp(_fogSt, depth).lerp(_fogCt, k);
   WS.low.near = lerp(lerp(WS.dorm.near, 0.8, depth), 10, k); WS.low.far = lerp(lerp(WS.dorm.far, 11, depth), 46, k);
   WS.low.amb = lerp(lerp(WS.dorm.amb, 0.07, depth), 0.1, k);
-  WS.low.poolK = 1 - clamp01((L.z - VEST.zF) / 1.3);
+  WS.low.poolK = L.z < VEST.zF - 0.6 ? 0 : 1 - clamp01((L.z - VEST.zF) / 1.3);
 }
 function interactZone() {
   if (L2.note) { closeNote(); return; }

@@ -156,14 +156,16 @@ const CHECKPOINTS = [
   ['l2-201', '第二關　宿舍｜讀完 203 的紙條'],
   ['l2-stairs', '第二關　宿舍｜拿到籃球之後'],
   ['l2-court', '第二關　宿舍｜中庭球場'],
+  ['l3', '第三關　運動時間｜中庭球場'],
+  ['l3-late', '第三關　運動時間｜第四次撿球前'],
 ];
 const levelSel = $('levelSel');
 levelSel.innerHTML = CHECKPOINTS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
-{ const h = (location.hash || '').replace('#', '').replace(/^level-1/, 'l1').replace(/^level-2/, 'l2'); if (CHECKPOINTS.some(c => c[0] === h)) levelSel.value = h; }
+{ const h = (location.hash || '').replace('#', '').replace(/^level-1/, 'l1').replace(/^level-2/, 'l2').replace(/^level-3/, 'l3'); if (CHECKPOINTS.some(c => c[0] === h)) levelSel.value = h; }
 function syncTitle() {
-  const two = levelSel.value.startsWith('l2');
-  $('lvTitle').textContent = two ? '第二關　宿舍　19:00' : '第一關　食堂　19:00';
-  $('lvLede').innerHTML = two ? '吃過飯了。晚間活動時間，七點到九點半。<br>妳想找美心和莉華去打籃球。她們住 202 和 203。' : '晚班七點半開工。現在是七點，先打卡，再去放飯。<br>食堂裡，只剩你一個人。';
+  const two = levelSel.value.startsWith('l2'), three = levelSel.value.startsWith('l3');
+  $('lvTitle').textContent = three ? '第三關　運動時間　20:30' : two ? '第二關　宿舍　19:00' : '第一關　食堂　19:00';
+  $('lvLede').innerHTML = three ? '中庭的球場，燈還亮著。<br>說好要一起打球的。妳先投幾球，等她們來。' : two ? '吃過飯了。晚間活動時間，七點到九點半。<br>妳想找美心和莉華去打籃球。她們住 202 和 203。' : '晚班七點半開工。現在是七點，先打卡，再去放飯。<br>食堂裡，只剩你一個人。';
 }
 levelSel.addEventListener('change', syncTitle); syncTitle();
 $('startBtn').addEventListener('click', () => {
@@ -173,6 +175,7 @@ $('startBtn').addEventListener('click', () => {
   if (!MOBILE) requestLock();
   const cp = levelSel.value;
   setTimeout(() => toast(MOBILE ? '左邊拖曳走路　·　右邊拖曳轉頭' : (cp.startsWith('l2') ? 'E 互動' : 'E 互動　·　按住滑鼠左鍵吃飯'), 4), 900);
+  if (cp.startsWith('l3')) { startLevel3(cp); return; }
   if (cp.startsWith('l2')) { startLevel2(cp); return; }
   setGain(S.hum, 0.5, 0.5);
   setObjective('打卡上班<small>門右邊的打卡鐘</small>');
@@ -236,7 +239,7 @@ $('nextBtn').addEventListener('click', () => {
   audioInit(); ui.end.style.display = 'none'; ui.fade.style.opacity = 0; ui.hud.style.display = 'block';
   G.ended = false; G.running = true; if (!MOBILE) requestLock();
   setGain(S.crowd, 0, 0.1);
-  startLevel2('l2');
+  if (LEVEL === 2) startLevel3('l3'); else startLevel2('l2');
 });
 
 /* ---------- mode switch ---------- */

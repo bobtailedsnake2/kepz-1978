@@ -589,7 +589,7 @@ function label2(h) {
   return null;
 }
 function interact2() {
-  if (L2.zone && L2.zone !== 'dorm') return interactZone();
+  if (L2.zone && L2.zone !== 'dorm') return L3.on ? interactL3() : interactZone();
   if (L2.note) { closeNote(); return; }
   if (G.busy || L2.ended) return;
   const h = L2.curHit;
@@ -655,8 +655,8 @@ function finishLevel2() {
     $('endEyebrow').textContent = 'LEVEL 02 · DORMITORY';
     $('endTitle').textContent = '第二關　完成';
     $('endText').textContent = '中圈的三雙球鞋，排得整整齊齊。';
-    $('stats').textContent = '點名表上，三個人都還是「未歸」　·　下一關：運動時間（製作中）';
-    $('nextBtn').style.display = 'none';
+    $('stats').textContent = '點名表上，三個人都還是「未歸」';
+    $('nextBtn').style.display = '';
     ui.end.style.display = 'flex'; ui.hud.style.display = 'none'; G.ended = true;
   }, 3600);
 }
@@ -674,7 +674,7 @@ function collide2(p) {
   }
 }
 function update2(dt) {
-  if (L2.zone && L2.zone !== 'dorm') return updateZone(dt);
+  if (L2.zone && L2.zone !== 'dorm') return L3.on ? updateL3(dt) : updateZone(dt);
   G.time += dt; L2.t += dt;
   preUpdate(dt);
   // --- walking (same feel as level 1) ---
