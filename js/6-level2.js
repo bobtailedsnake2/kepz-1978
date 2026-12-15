@@ -167,7 +167,7 @@ function garmentGeo(kind) {
   for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) - x0) / (x1 - x0), (p.getY(i) - y0) / (y1 - y0));
   return (_garmGeo[kind] = g);
 }
-const GARM_COLS = ['#d8d2c0', '#6f8fb8', '#c85a5a', '#e0c060', '#7aa07a', '#b07ac0', '#f0f0ea', '#2f3f66', '#5a5a52'];
+const GARM_COLS = ['#d8d2c0', '#6f8fb8', '#c85a5a', '#e0c060', '#7aa07a', '#b07ac0', '#f0f0ea', '#2f3f66', '#5a5a52', '#9fb4c4', '#b9ad8a'];
 function garmentMat(kind, ci) {
   const key = kind + ci; if (_garmMat.has(key)) return _garmMat.get(key);
   const col = GARM_COLS[ci % GARM_COLS.length], W = 64, H = 80;

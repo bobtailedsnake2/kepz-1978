@@ -463,6 +463,7 @@ function applyWorld(which) {
   L2.pool.forEach((l, i) => { if (!WS.poolPos[i]) return; l.position.copy(WS.poolPos[i]); if (off) l.position.add(off); l.intensity = WS.poolI[i] * (off && WS.poolPos[i].z > -0.1 ? 0 : k); });
 }
 function renderL2(cam = camera) {
+  if (L3.on) return renderL3(cam);
   const remote = L2.zone !== 'dorm';
   if (!ZONE.built || !L2.lockerOpen) {
     if (ZONE.built) { ZONE.portalA.visible = ZONE.portalB.visible = false; }
@@ -504,7 +505,7 @@ const startDescent = () => { };   // (kept for old hooks: you simply walk in now
 const goStairs = startDescent;
 
 /* ---------- walking on stairs / landings / courtyard ---------- */
-function moveLow(dt) {
+function moveLow(dt, free) {
   if (G.busy || L2.ended) { G.vx = G.vz = G.spd = 0; return; }
   fwd.set(-Math.sin(G.yaw), 0, -Math.cos(G.yaw)); right.set(Math.cos(G.yaw), 0, -Math.sin(G.yaw));
   let mx = 0, mz = 0, sp = (keys.ShiftLeft || keys.ShiftRight) ? 3.6 : 2.3;
@@ -521,7 +522,8 @@ function moveLow(dt) {
   if (spd < 0.02) return;
   const nx = G.pos.x + G.vx * dt, nz = G.pos.z + G.vz * dt;
   let h;
-  if ((h = canStand(nx, nz, G.y)) !== null) { G.pos.x = nx; G.pos.z = nz; }
+  if (free) { G.pos.x = nx; G.pos.z = nz; h = G.y; }
+  else if ((h = canStand(nx, nz, G.y)) !== null) { G.pos.x = nx; G.pos.z = nz; }
   else if ((h = canStand(nx, G.pos.z, G.y)) !== null) { G.pos.x = nx; G.vz *= 0.5; }
   else if ((h = canStand(G.pos.x, nz, G.y)) !== null) { G.pos.z = nz; G.vx *= 0.5; }
   else { G.vx *= 0.3; G.vz *= 0.3; return; }
