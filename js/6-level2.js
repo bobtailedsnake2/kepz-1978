@@ -502,10 +502,23 @@ function startLevel2(cp) {
   for (const n of [202, 203]) if (L2.open[n]) { const i = hits2.findIndex(h => h.userData.type === 'door' && h.userData.n === n); if (i >= 0) hits2.splice(i, 1); }
   setTimeout(() => toast('看著東西按 E（手機按「互動」）。梯子可以爬上上舖。', 4), 1200);
 }
+// a sheet-steel locker door: the latch, a long hinge squeal, then the door banging into the next locker
+function lockerSound() {
+  if (!S.ctx) return;
+  noiseHit({ type: 'bandpass', f: 2400, q: 3, peak: 0.55, dec: 0.04 });                         // latch
+  noiseHit({ type: 'lowpass', f: 900, peak: 0.45, dec: 0.07, when: 0.02 }); tone({ f: 410, peak: 0.18, dec: 0.25, when: 0.02 });
+  noiseHit({ f: 1150, f2: 1900, q: 22, peak: 0.32, a: 0.12, dec: 0.75, when: 0.12 });               // hinge squeal
+  noiseHit({ f: 700, f2: 980, q: 18, peak: 0.2, a: 0.2, dec: 0.6, when: 0.35 });
+  tone({ type: 'triangle', f: 640, f2: 960, peak: 0.07, a: 0.15, dec: 0.65, when: 0.14 }); tone({ type: 'triangle', f: 655, f2: 1010, peak: 0.05, a: 0.2, dec: 0.55, when: 0.2 });
+  const hit = 1.05;                                                                                 // door hits the next locker
+  noiseHit({ type: 'lowpass', f: 650, peak: 0.9, dec: 0.18, when: hit }); tone({ f: 82, peak: 0.55, dec: 0.35, when: hit });
+  for (const [f, p, d] of [[318, 0.22, 1.1], [517, 0.16, 0.9], [883, 0.1, 0.7], [1247, 0.06, 0.5]]) tone({ f, peak: p, dec: d, when: hit + 0.01 });   // the steel rings
+  noiseHit({ type: 'bandpass', f: 1800, q: 4, peak: 0.25, dec: 0.05, when: hit + 0.16 }); noiseHit({ type: 'bandpass', f: 1500, q: 4, peak: 0.12, dec: 0.05, when: hit + 0.29 });   // rattles back
+}
 function openLocker(silent) {
   if (L2.lockerOpen) return; L2.lockerOpen = true; L2.lockerT = silent ? 1 : 0;
-  if (!silent) { sfx.creak(); noiseHit({ type: 'highpass', f: 2600, peak: 0.12, dec: 0.08, when: 0.1 }); }
-  setObjective('往下走<small>妳的鐵櫃裡，是往下的樓梯</small>');
+  if (!silent) { lockerSound(); setTimeout(() => sayLine('（身後）嘰——　鐵櫃的門，自己開了。', 3.4), 250); }
+  setObjective('往下走');
 }
 function takeBall(silent) {
   L2.phase = 'stairs'; L2.holding = true;
@@ -517,7 +530,7 @@ function takeBall(silent) {
   if (!silent) { L2.flickT = 1.8; noiseHit({ type: 'lowpass', f: 300, peak: 0.4, dec: 0.3 }); }
   L2.ballT = 0;
   if (silent) openLocker(true);
-  else setObjective('……<small>身後好像有什麼聲音</small>');
+  else setObjective('往下走');
 }
 
 /* ---------- interaction ---------- */
@@ -743,4 +756,4 @@ function update2(dt) {
   if (MOBILE) { tui.act.classList.toggle('ready', !!lab || !!L2.onBunk || !!L2.note); tui.act.textContent = L2.note ? '收起' : (L2.onBunk && !lab ? '下來' : '互動'); tui.eat.classList.remove('show'); }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) ui.toast.style.opacity = 0; }
 }
-window.__kepz.l2 = { L2, Z: () => ZONE, goStairs: () => startDescent(), goCourt: () => goCourt(), ground: (x, z, y) => groundAt(x, z, y), stand: (x, z, y) => canStand(x, z, y), uz: (n, dt) => { for (let i = 0; i < n; i++) updateZone(dt); }, iz: () => interactZone(), start: startLevel2, hit(type, key, val) { L2.curHit = hits2.find(h => h.userData.type === type && (key ? h.userData[key] === val : true)); interact2(); }, step(n, dt) { for (let i = 0; i < n; i++) update2(dt); }, pose(x, z, yaw, pitch = 0) { G.pos.set(x, 0, z); G.yaw = yaw; G.pitch = pitch; camera.position.set(x, EYE, z); camera.rotation.set(pitch, yaw, 0); } };
+window.__kepz.l2 = { lockerSnd: () => lockerSound(), creak: () => sfx.creak(), L2, Z: () => ZONE, goStairs: () => startDescent(), goCourt: () => goCourt(), ground: (x, z, y) => groundAt(x, z, y), stand: (x, z, y) => canStand(x, z, y), uz: (n, dt) => { for (let i = 0; i < n; i++) updateZone(dt); }, iz: () => interactZone(), start: startLevel2, hit(type, key, val) { L2.curHit = hits2.find(h => h.userData.type === type && (key ? h.userData[key] === val : true)); interact2(); }, step(n, dt) { for (let i = 0; i < n; i++) update2(dt); }, pose(x, z, yaw, pitch = 0) { G.pos.set(x, 0, z); G.yaw = yaw; G.pitch = pitch; camera.position.set(x, EYE, z); camera.rotation.set(pitch, yaw, 0); } };

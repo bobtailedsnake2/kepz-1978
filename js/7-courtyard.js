@@ -491,7 +491,7 @@ function enterLow() {
   if (canStand(G.pos.x + PORTAL_P.x, G.pos.z + PORTAL_P.z, 0) === null) return;   // never drop the player somewhere they can't stand
   G.pos.add(PORTAL_P); G.y = 0; ZONE.camY = EYE; L2.zone = 'stairs';
   if (L2.audio) { setGain(L2.audio.radio, 0, 1.2); setGain(L2.audio.bus, 0, 0.6); }
-  if (!ZONE.saidDown) { ZONE.saidDown = true; setObjective('往下走<small>樓梯間</small>'); }
+  if (!ZONE.saidDown) { ZONE.saidDown = true; setObjective('往下走'); }
   toastT = 0; ui.toast.style.opacity = 0;
 }
 function leaveLow() { G.pos.sub(PORTAL_P); G.y = 0; L2.zone = 'dorm'; }
@@ -554,7 +554,6 @@ function updateZone(dt) {
   const inCourt = L.z < HALL_Z0 - 0.4;
   if (inCourt && L2.zone !== 'court') { L2.zone = 'court'; if (!ZONE.saidCourt) { ZONE.saidCourt = true; setObjective('中庭的籃球場<small>沒有人</small>'); } }
   else if (!inCourt && L2.zone === 'court') L2.zone = 'stairs';
-  if (!ZONE.said1F && G.y < ST.bot + 0.05 && L.z < ST.zN0 + 1.5) { ZONE.said1F = true; setObjective('1F<small>走廊的盡頭是中庭</small>'); }
   // the courtyard door
   if (ZONE.doorOpen && ZONE.doorT < 1) { ZONE.doorT = Math.min(1, ZONE.doorT + dt / 1.4); ZONE.door.rotation.y = -1.75 * (1 - Math.pow(1 - ZONE.doorT, 3)); }
   ZONE.lampK += ((ZONE.doorOpen ? 1 : 0) - ZONE.lampK) * (1 - Math.exp(-dt * 1.2));
