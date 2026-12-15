@@ -485,7 +485,7 @@ function renderL2(cam = camera) {
 /* ---------- stepping through the locker opening (both ways) ---------- */
 // only in room 201, right in front of / inside your open locker (not in the corridor on the other side of the wall)
 function inLockerMouth() {
-  return L2.lockerOpen && L2.lockerT > 0.5 && G.pos.z > -1.05 && G.pos.z < -0.16 && Math.abs(G.pos.x - L2.lockerX) < 0.24;
+  return L2.lockerOpen && L2.lockerT > DOOR_OPEN_T && G.pos.z > -1.05 && G.pos.z < -0.16 && Math.abs(G.pos.x - L2.lockerX) < 0.24;
 }
 function enterLow() {
   if (canStand(G.pos.x + PORTAL_P.x, G.pos.z + PORTAL_P.z, 0) === null) return;   // never drop the player somewhere they can't stand

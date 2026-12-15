@@ -413,6 +413,7 @@ function buildStrums() {
 function initL2Audio() {
   if (!S.ctx || L2.audio) return;
   const ctx = S.ctx, A = L2.audio = {};
+  loadLockerSound();
   A.strums = buildStrums();
   // music bus: muffled through walls, panned toward the room it comes from
   A.bus = ctx.createGain(); A.bus.gain.value = 0;
@@ -502,64 +503,35 @@ function startLevel2(cp) {
   for (const n of [202, 203]) if (L2.open[n]) { const i = hits2.findIndex(h => h.userData.type === 'door' && h.userData.n === n); if (i >= 0) hits2.splice(i, 1); }
   setTimeout(() => toast('看著東西按 E（手機按「互動」）。梯子可以爬上上舖。', 4), 1200);
 }
-// a sheet-steel locker door opening by itself, synthesised once into a buffer (modal synthesis, not tones):
-// latch bolt clacks free → the thin door panel shivers → short dry hinge creak → the door swings and knocks the stop, rattles
-const LOCKER_KNOCK = 1.06;
-function synthLockerBuf(ctx) {
-  const sr = ctx.sampleRate, N = Math.floor(sr * 2.0), out = new Float32Array(N);
-  let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  // one damped mode: amplitude, frequency, decay time (s), start time (s)
-  const mode = (amp, f, tau, t0, ph = rnd() * 6.28) => {
-    const i0 = Math.floor(t0 * sr), len = Math.min(N - i0, Math.floor(tau * 6 * sr)), w = 2 * Math.PI * f / sr, k = Math.exp(-1 / (tau * sr));
-    let e = amp; for (let i = 0; i < len; i++) { out[i0 + i] += e * Math.sin(w * i + ph); e *= k; }
-  };
-  // a burst of contact noise (what you hear of metal hitting metal before it rings)
-  const burst = (amp, dur, t0, bright = 0.6) => {
-    const i0 = Math.floor(t0 * sr), len = Math.floor(dur * 5 * sr); let y = 0;
-    for (let i = 0; i < len && i0 + i < N; i++) { const x = (rnd() * 2 - 1) * amp * Math.exp(-i / (dur * sr)); y += bright * (x - y); out[i0 + i] += x - y * (1 - bright); }
-  };
-  // the door panel: a thin steel plate, lots of inharmonic modes
-  const panel = [];
-  for (let i = 0; i < 34; i++) { const f = 68 * Math.pow(i + 1, 1.18) * (0.93 + rnd() * 0.14); panel.push([f, (0.45 + rnd() * 0.55) / (1 + i * 0.12), Math.min(0.34, Math.max(0.035, 0.3 * Math.pow(220 / f, 0.6)))]); }
-  const strikePanel = (amp, t0, cutoff) => { for (const [f, a, tau] of panel) if (f < cutoff * 1.6) mode(amp * a * (f < cutoff ? 1 : 0.3), f, tau, t0); };
-  // 1) latch: a small steel bolt springing back, two quick clacks
-  for (const [t0, s] of [[0, 1], [0.038, 0.55]]) {
-    burst(0.5 * s, 0.0015, t0, 0.85);
-    for (const [f, a, tau] of [[2150, 0.32, 0.03], [3380, 0.24, 0.022], [4710, 0.16, 0.015], [6230, 0.1, 0.01]]) mode(a * s, f * (0.98 + rnd() * 0.04), tau, t0);
-    strikePanel(0.09 * s, t0 + 0.002, 900);
-  }
-  // 2) hinge: dry stick-slip creak, short and irregular (a dozen-odd grabs, not a whistle)
-  { let t = 0.16, f = 34;
-    while (t < 0.62) {
-      const u = (t - 0.16) / 0.46, env = Math.sin(Math.PI * u) * (0.6 + 0.4 * rnd());
-      if (rnd() > 0.12) for (const [rf, ra, rt] of [[980, 0.2, 0.006], [1630, 0.15, 0.005], [2570, 0.09, 0.004], [430, 0.12, 0.01]]) mode(ra * env, rf * (0.97 + rnd() * 0.06), rt, t);
-      f = Math.max(22, Math.min(70, f + (rnd() - 0.45) * 9)); t += 1 / f;
-    }
-    strikePanel(0.025, 0.2, 500); }
-  // 3) the open door knocks the stop: dull hit, the panel rings briefly, then a small rebound and a rattle
-  for (const [dt, s] of [[0, 1], [0.135, 0.33], [0.215, 0.12]]) {
-    const t0 = LOCKER_KNOCK + dt;
-    burst(0.7 * s, 0.003, t0, 0.35);
-    mode(0.75 * s, 78, 0.055, t0, 0); mode(0.35 * s, 131, 0.045, t0, 0);   // the hollow cabinet "thud"
-    strikePanel(0.55 * s, t0 + 0.001, 2600);
-  }
-  // soften the very start of everything a little, then normalise
-  let pk = 0; for (let i = 0; i < N; i++) pk = Math.max(pk, Math.abs(out[i]));
-  for (let i = 0; i < N; i++) out[i] = out[i] / pk * 0.92 * Math.min(1, (N - i) / (sr * 0.05));
-  const buf = ctx.createBuffer(1, N, sr); buf.copyToChannel(out, 0); return buf;
+// the locker door sound: a recorded iron door ('open the iron door', freesound_community via Pixabay).
+// The door's motion below is keyed to that recording: latch click 0.225 s, slow creep, the loud swing from 1.94 s,
+// a metal clank 3.41 s (the door jerks), slow creak, then it hits its stop at 5.225 s and bounces back a little.
+const DOOR_KEYS = [[0, 0], [0.22, 0], [0.26, -0.035], [0.6, -0.045], [1.3, -0.12], [1.94, -0.3], [2.5, -0.82], [3.1, -1.28], [3.4, -1.4], [3.44, -1.425], [3.6, -1.44], [4.4, -1.64], [5.0, -1.8], [5.225, -1.86], [5.36, -1.78], [5.6, -1.84], [6.0, -1.83]];
+function doorAngle(t) {
+  const K = DOOR_KEYS; if (t <= 0) return 0; if (t >= K[K.length - 1][0]) return K[K.length - 1][1];
+  let i = 0; while (K[i + 1][0] < t) i++;
+  const [t1, p1] = K[i], [t2, p2] = K[i + 1], p0 = (K[i - 1] || K[i])[1], p3 = (K[i + 2] || K[i + 1])[1];
+  const u = (t - t1) / (t2 - t1), u2 = u * u, u3 = u2 * u;   // Catmull-Rom through the keys
+  return 0.5 * (2 * p1 + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u2 + (-p0 + 3 * p1 - 3 * p2 + p3) * u3);
+}
+const DOOR_OPEN_T = 3.1;   // from here on the opening is wide enough to walk into
+function loadLockerSound() {
+  if (!S.ctx || S.lockerBuf || S.lockerLoading) return;
+  S.lockerLoading = true;
+  fetch(SOUNDS.lockerDoor).then(r => r.arrayBuffer()).then(ab => S.ctx.decodeAudioData(ab)).then(buf => { S.lockerBuf = buf; }).catch(() => { S.lockerLoading = false; });
 }
 function lockerSound() {
-  if (!S.ctx) return;
-  if (!S.lockerBuf) S.lockerBuf = synthLockerBuf(S.ctx);
-  const sp = spatial(L2.lockerX, -0.5); sp.bright = Math.max(0.8, sp.bright);
+  if (!S.ctx || !S.lockerBuf) return false;
+  const sp = spatial(L2.lockerX, -0.5); sp.bright = Math.max(0.85, sp.bright);
   const src = S.ctx.createBufferSource(); src.buffer = S.lockerBuf;
-  const g = S.ctx.createGain(); g.gain.value = 0.85 * Math.max(0.55, Math.min(1, sp.vol * 2.2));
+  const g = S.ctx.createGain(); g.gain.value = 0.95 * Math.max(0.6, Math.min(1, sp.vol * 2.2));
   src.connect(g).connect(spatialDest(sp)); src.start();
+  return true;
 }
 function openLocker(silent) {
-  if (L2.lockerOpen) return; L2.lockerOpen = true; L2.lockerT = silent ? 1 : 0;
+  if (L2.lockerOpen) return; L2.lockerOpen = true; L2.lockerT = silent ? 99 : 0; L2.lockerT0 = S.ctx ? S.ctx.currentTime : null;
   if (L2.audio) { setGain(L2.audio.bus, 0, 0.05); setGain(L2.audio.radio, 0, 0.15); }
-  if (!silent) { lockerSound(); setTimeout(() => sayLine('（身後）嘰——　鐵櫃的門，自己開了。', 3.4), 250); }
+  if (!silent) { if (!lockerSound()) L2.lockerT0 = null; setTimeout(() => sayLine('（身後）嘰——　鐵櫃的門，自己開了。', 5.0), 300); }
   setObjective('往下走');
 }
 function takeBall(silent) {
@@ -748,15 +720,9 @@ function update2(dt) {
     const looking = (fx * lx + fz * lz) / ll > 0.35;
     if (L2.ballT > 1.2 && (!looking || L2.ballT > 9)) openLocker(false);
   }
-  if (L2.lockerOpen && L2.lockerT < 1) { L2.lockerT = Math.min(1, L2.lockerT + dt / 1.25); }
-  if (L2.copies) {
-    // latch pops (small jolt), the door swings, knocks its stop at LOCKER_KNOCK s, bounces back a little and settles
-    const t = L2.lockerT || 0, k = 0.85; let a;
-    if (t < 0.06) a = -0.06 * (t / 0.06);
-    else if (t < k) { const u = (t - 0.06) / (k - 0.06); a = -0.06 - 1.79 * u * (1.5 - 0.5 * u); }
-    else { const u = (t - k) / (1 - k); a = -1.85 + 0.1 * Math.sin(Math.PI * Math.min(1, u * 1.4)) * (1 - u); }
-    for (const c of L2.copies) c.lockerDoor.rotation.y = L2.lockerOpen ? a : 0;
-  }
+  // the door follows the recording's clock, so picture and sound stay together
+  if (L2.lockerOpen && L2.lockerT < 99) L2.lockerT = L2.lockerT0 != null && S.ctx ? S.ctx.currentTime - L2.lockerT0 : L2.lockerT + dt;
+  if (L2.copies) { const a = L2.lockerOpen ? doorAngle(L2.lockerT) : 0; for (const c of L2.copies) c.lockerDoor.rotation.y = a; }
   // walk into the open locker: past its front you are on the far side (see renderL2)
   if (inLockerMouth() && G.pos.z > -0.48) enterLow();
   // back in 201 after the note: the ball drops off your bunk and rolls across the floor

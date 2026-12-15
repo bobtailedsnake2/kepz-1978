@@ -27,3 +27,7 @@
 ## 遊玩
 
 開啟 GitHub Pages：repo 的 Settings → Pages → Source 選 `main` 分支根目錄。
+
+## 音效來源
+
+- 鐵櫃開門聲：〈open the iron door〉— freesound_community，取自 Pixabay（Pixabay Content License）。`js/0-sounds.js` 內嵌剪輯過的版本。
