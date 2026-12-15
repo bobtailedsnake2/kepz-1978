@@ -229,9 +229,10 @@ function buildCourt() {
         if (fl === 0 && Math.abs(t) < 2) continue;          // the doorway area on the ground floor
         const [x, y, z] = along(t, y0 + 1.75, 0.02);
         const lit = rr(); bF.add(plane(1.3, 1.25), lit < 0.78 ? ZONE.winDark : ZONE.winMats[lit < 0.88 ? 0 : 1 + ((rr() * 3) | 0)], x, y, z, f.ry);
-        if (fl > 0 && rr() < 0.3) {                          // laundry on a pole under the window
-          const [lx, ly, lz] = along(t, y0 + 1.0, 0.5); bF.add(cyl(0.015, 0.015, 1.6, 4), M.metalDark, lx, ly, lz, f.ry, 0, Math.PI / 2);
-          for (let k = 0; k < 3; k++) { const [cx2, , cz2] = along(t - 0.5 + k * 0.5, 0, 0.5); hangGarment(bF, randomGarment(rr), (rr() * 9) | 0, cx2, y0 + 0.99, cz2, f.ry, 0.9); }
+        if (fl > 0 && rr() < 0.3) {                          // laundry on a bamboo pole under the window, held out on two brackets
+          const [lx, ly, lz] = along(t, y0 + 1.05, 0.55); bF.add(cyl(0.022, 0.022, 2.1, 6), bambooMat(), lx, ly, lz, f.ry, 0, Math.PI / 2);
+          for (const e of [-0.75, 0.75]) { const [bx, , bz] = along(t + e, 0, 0.28); bF.add(box(0.03, 0.03, 0.56), M.metalDark, bx, y0 + 1.05, bz, f.ry); }
+          for (let k = 0; k < 4; k++) { const [cx2, , cz2] = along(t - 0.78 + k * 0.52, 0, 0.55); const kind = randomGarment(rr); hangGarment(bF, kind, (rr() * 9) | 0, cx2, y0 + 1.04, cz2, f.ry, 1.0, kind === 'trousers' ? 0 : [0, 1, 2, 3, 4][(rr() * 5) | 0]); }
         }
       }
     }

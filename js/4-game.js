@@ -91,6 +91,9 @@ const G = {
 };
 const keys = {};
 let MOBILE = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+// phones: turn speed starts at 0.6 (also resets older saved settings once)
+function mobileSensDefault() { if (MOBILE && !(CFG.v >= 2)) { CFG.sens = 0.6; CFG.v = 2; saveCfg(); } }
+mobileSensDefault();
 const T = {
   eat: () => MOBILE ? '按住「吃」' : '按住滑鼠左鍵',
   stand: () => MOBILE ? '按「起身」' : '按 E 起身',
@@ -244,7 +247,7 @@ $('nextBtn').addEventListener('click', () => {
 
 /* ---------- mode switch ---------- */
 function setMode(m) {
-  MOBILE = m === 'mobile';
+  MOBILE = m === 'mobile'; mobileSensDefault(); if (typeof syncComfortUI === 'function') syncComfortUI();
   document.body.classList.toggle('mobile', MOBILE);
   document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
   const want = MOBILE ? 240 : 300;

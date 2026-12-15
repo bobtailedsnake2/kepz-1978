@@ -159,6 +159,7 @@ const GARM = {
   jacket: [[-0.075, 0], [-0.2, -0.03], [-0.29, -0.1], [-0.325, -0.6], [-0.245, -0.62], [-0.232, -0.21], [-0.212, -0.23], [-0.212, -0.64], [0.212, -0.64], [0.212, -0.23], [0.232, -0.21], [0.245, -0.62], [0.325, -0.6], [0.29, -0.1], [0.2, -0.03], [0.075, 0], [0, -0.09]],
 };
 const _garmGeo = {}, _garmMat = new Map();
+let BAMBOO_M = null; const bambooMat = () => BAMBOO_M || (BAMBOO_M = lam({ map: makeTex(8, 32, (g) => { g.fillStyle = '#b89a5a'; g.fillRect(0, 0, 8, 32); g.fillStyle = 'rgba(80,60,20,.5)'; g.fillRect(0, 15, 8, 2); g.fillStyle = 'rgba(255,240,200,.25)'; g.fillRect(2, 0, 1, 32); }) }));
 function garmentGeo(kind) {
   if (_garmGeo[kind]) return _garmGeo[kind];
   const pts = GARM[kind], sh = new THREE.Shape(); sh.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) sh.lineTo(pts[i][0], pts[i][1]);
@@ -168,11 +169,17 @@ function garmentGeo(kind) {
   return (_garmGeo[kind] = g);
 }
 const GARM_COLS = ['#d8d2c0', '#6f8fb8', '#c85a5a', '#e0c060', '#7aa07a', '#b07ac0', '#f0f0ea', '#2f3f66', '#5a5a52', '#9fb4c4', '#b9ad8a'];
-function garmentMat(kind, ci) {
-  const key = kind + ci; if (_garmMat.has(key)) return _garmMat.get(key);
+// pat: 0 plain, 1 stripes, 2 plaid, 3 small flowers, 4 polka dots — bold enough to read from across the courtyard
+function garmentMat(kind, ci, pat = 0) {
+  const key = kind + ci + '/' + pat; if (_garmMat.has(key)) return _garmMat.get(key);
   const col = GARM_COLS[ci % GARM_COLS.length], W = 64, H = 80;
   const tex = makeTex(W, H, (g) => {
     g.fillStyle = col; g.fillRect(0, 0, W, H); grain(g, W, H, 10);
+    // bold, few-element patterns: they have to survive being 15 m away and a few pixels tall
+    if (pat === 1) { g.fillStyle = 'rgba(250,248,240,.85)'; for (let y = 4; y < H; y += 16) g.fillRect(0, y, W, 6); }
+    else if (pat === 2) { g.fillStyle = 'rgba(20,20,35,.4)'; for (let i = 0; i < W; i += 20) g.fillRect(i, 0, 8, H); for (let j = 0; j < H; j += 20) g.fillRect(0, j, W, 8); g.fillStyle = 'rgba(255,250,235,.45)'; for (let i = 12; i < W; i += 20) g.fillRect(i, 0, 2, H); for (let j = 12; j < H; j += 20) g.fillRect(0, j, W, 2); }
+    else if (pat === 3) { for (let k = 0; k < 14; k++) { const x = (k * 37 + 7) % W, y = (k * 29 + 5) % H; g.fillStyle = ['#fffaf0', '#f5cf4e', '#e5788e'][k % 3]; for (let q = 0; q < 5; q++) { const an = q * 1.2566; g.beginPath(); g.arc(x + Math.cos(an) * 3.2, y + Math.sin(an) * 3.2, 2.6, 0, 7); g.fill(); } g.fillStyle = '#7a4a10'; g.beginPath(); g.arc(x, y, 1.6, 0, 7); g.fill(); } }
+    else if (pat === 4) { g.fillStyle = 'rgba(250,248,240,.92)'; for (let y = 6, r = 0; y < H; y += 14, r++) for (let x = (r % 2 ? 7 : 0) + 4; x < W; x += 14) { g.beginPath(); g.arc(x, y, 3.6, 0, 7); g.fill(); } }
     const shade = (x, w, a) => { const gr = g.createLinearGradient(x, 0, x + w, 0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.5, `rgba(0,0,0,${a})`); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x, 0, w, H); };
     if (kind === 'blouse') {
       for (const [x, a] of [[12, 0.12], [26, 0.08], [38, 0.1], [48, 0.12]]) shade(x, 7, a);              // soft folds
@@ -201,11 +208,17 @@ function garmentMat(kind, ci) {
       g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.moveTo(24, 0); g.lineTo(32, 9); g.lineTo(40, 0); g.fill();   // collar
     }
   });
+  { // a darker rim and a damp, heavier hem so the outline reads against the wall
+    const c2 = tex.image.getContext('2d'), gr = c2.createRadialGradient(W / 2, H * 0.45, W * 0.22, W / 2, H * 0.45, W * 0.75);
+    gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.38)'); c2.fillStyle = gr; c2.fillRect(0, 0, W, H);
+    const gh = c2.createLinearGradient(0, H * 0.7, 0, H); gh.addColorStop(0, 'rgba(0,0,0,0)'); gh.addColorStop(1, 'rgba(0,0,0,.22)'); c2.fillStyle = gh; c2.fillRect(0, 0, W, H);
+  }
+  tex.anisotropy = 8;   // they are mostly seen steeply from below; keeps the patterns from smearing into a flat colour
   const m = lam({ map: tex, side: THREE.DoubleSide }); _garmMat.set(key, m); return m;
 }
 // one garment hanging from a line/pole at (x, top, z): wire hanger for tops, two pegs for the rest
-function hangGarment(b, kind, ci, x, top, z, ry = 0, s = 1) {
-  b.add(garmentGeo(kind), garmentMat(kind, ci), x, top - (kind === 'blouse' || kind === 'jacket' ? 0.045 : 0.005) * s, z, ry, 0, 0, s, s, 1);
+function hangGarment(b, kind, ci, x, top, z, ry = 0, s = 1, pat = 0) {
+  b.add(garmentGeo(kind), garmentMat(kind, ci, pat), x, top - (kind === 'blouse' || kind === 'jacket' ? 0.045 : 0.005) * s, z, ry, 0, 0, s, s, 1);
   const c = Math.cos(ry), sn = Math.sin(ry), at = (dx) => [x + dx * c, z - dx * sn];
   if (kind === 'blouse' || kind === 'jacket') {
     const [ax, az] = at(0); b.add(cyl(0.004, 0.004, 0.06, 3), M.steel, ax, top - 0.01, az);
@@ -257,7 +270,7 @@ function room(b, n, names, seed, opts = {}) {
   col2(xc + 1.1, -0.38, 2.0, 0.5, colList);
   // clothes line with towels and shirts
   b.add(cyl(0.004, 0.004, 2.8, 3), M.metalDark, xc, 2.25, -2.9, 0, 0, Math.PI / 2);
-  for (let i = 0; i < 5; i++) { const k = randomGarment(rr); hangGarment(b, k === 'trousers' ? 'towel' : k, (rr() * 9) | 0, xc - 1.1 + i * 0.55, 2.25, -2.9, (rr() - 0.5) * 0.15, 0.85); }
+  for (let i = 0; i < 5; i++) { const k = randomGarment(rr); hangGarment(b, k === 'trousers' ? 'towel' : k, (rr() * 9) | 0, xc - 1.1 + i * 0.55, 2.25, -2.9, (rr() - 0.5) * 0.15, 0.85, [0, 1, 2, 3, 4][(rr() * 5) | 0]); }
   // basins under the lower bunks
   for (const s of [-1, 1]) b.add(cyl(0.22, 0.17, 0.1, 12, true), s < 0 ? M.red : M.blue, xc + s * 1.9, 0.05, -3.0);
   // poster above the left bunk, calendar by the door, clock above the lockers
@@ -556,8 +569,9 @@ const sfx2 = {
 /* ---------- start / checkpoints ---------- */
 // the ball in your hands: half of it showing at the bottom edge of the view
 function placeHeldBall(down = 0) {
-  const d = 0.55, fy = camera.fov * Math.PI / 360;
-  L2.heldBall.position.set(0.03, -d * Math.tan(fy) + 0.01 - down, -d);
+  const d = 0.55, fy = camera.fov * Math.PI / 360, y = -d * Math.tan(fy) + 0.01 - down, two = typeof L3 !== 'undefined' && L3.on && L3.got2;
+  L2.heldBall.position.set(two ? 0.2 : 0.03, y, -d);
+  if (two && L3.held2) L3.held2.position.set(-0.2, y, -d);
 }
 function startLevel2(cp) {
   buildLevel2();
