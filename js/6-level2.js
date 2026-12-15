@@ -151,6 +151,68 @@ function chair(b, x, z, ry) {
     [box(0.03, 0.45, 0.03), DM.woodDark, -0.18, 0.67, -0.18], [box(0.03, 0.45, 0.03), DM.woodDark, 0.18, 0.67, -0.18],
   ], x, 0, z, ry);
 }
+/* ---------- hanging clothes: real garment outlines (blouse, trousers, towel, track jacket), painted details ---------- */
+const GARM = {
+  blouse: [[-0.06, 0], [-0.17, -0.025], [-0.3, -0.11], [-0.26, -0.235], [-0.185, -0.2], [-0.2, -0.6], [0.2, -0.6], [0.185, -0.2], [0.26, -0.235], [0.3, -0.11], [0.17, -0.025], [0.06, 0], [0, -0.07]],
+  trousers: [[-0.17, 0], [0.17, 0], [0.195, -0.82], [0.035, -0.82], [0.0, -0.26], [-0.035, -0.82], [-0.195, -0.82]],
+  towel: (() => { const p = [[-0.17, 0], [0.17, 0], [0.17, -0.56]]; for (let i = 0; i <= 12; i++) p.push([0.17 - i * 0.34 / 12, -0.56 - (i % 2 ? 0.035 : 0)]); return p; })(),
+  jacket: [[-0.075, 0], [-0.2, -0.03], [-0.29, -0.1], [-0.325, -0.6], [-0.245, -0.62], [-0.232, -0.21], [-0.212, -0.23], [-0.212, -0.64], [0.212, -0.64], [0.212, -0.23], [0.232, -0.21], [0.245, -0.62], [0.325, -0.6], [0.29, -0.1], [0.2, -0.03], [0.075, 0], [0, -0.09]],
+};
+const _garmGeo = {}, _garmMat = new Map();
+function garmentGeo(kind) {
+  if (_garmGeo[kind]) return _garmGeo[kind];
+  const pts = GARM[kind], sh = new THREE.Shape(); sh.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) sh.lineTo(pts[i][0], pts[i][1]);
+  const g = new THREE.ShapeGeometry(sh), p = g.attributes.position, uv = g.attributes.uv;
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const [x, y] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) - x0) / (x1 - x0), (p.getY(i) - y0) / (y1 - y0));
+  return (_garmGeo[kind] = g);
+}
+const GARM_COLS = ['#d8d2c0', '#6f8fb8', '#c85a5a', '#e0c060', '#7aa07a', '#b07ac0', '#f0f0ea', '#2f3f66', '#5a5a52'];
+function garmentMat(kind, ci) {
+  const key = kind + ci; if (_garmMat.has(key)) return _garmMat.get(key);
+  const col = GARM_COLS[ci % GARM_COLS.length], W = 64, H = 80;
+  const tex = makeTex(W, H, (g) => {
+    g.fillStyle = col; g.fillRect(0, 0, W, H); grain(g, W, H, 10);
+    const shade = (x, w, a) => { const gr = g.createLinearGradient(x, 0, x + w, 0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.5, `rgba(0,0,0,${a})`); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x, 0, w, H); };
+    if (kind === 'blouse') {
+      for (const [x, a] of [[12, 0.12], [26, 0.08], [38, 0.1], [48, 0.12]]) shade(x, 7, a);              // soft folds
+      g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.moveTo(22, 0); g.lineTo(32, 10); g.lineTo(42, 0); g.lineTo(38, 0); g.lineTo(32, 6); g.lineTo(26, 0); g.fill();   // collar
+      g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(31, 9, 2, H - 12);                                        // placket
+      g.fillStyle = 'rgba(240,240,230,.9)'; for (let i = 0; i < 5; i++) g.fillRect(31, 16 + i * 12, 2, 2);   // buttons
+      g.fillStyle = 'rgba(0,0,0,.15)'; g.fillRect(0, 28, 9, 2); g.fillRect(W - 9, 28, 9, 2); g.fillRect(9, H - 3, W - 18, 2);   // sleeve and bottom hems
+      g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(40, 22, 9, 9);                                             // breast pocket
+    } else if (kind === 'trousers') {
+      g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(0, 0, W, 6);                                               // waistband
+      g.fillStyle = 'rgba(0,0,0,.12)'; for (const x of [8, 22, 40, 54]) g.fillRect(x, 6, 1, 4);              // belt loops
+      g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(16, 8, 1, H - 8); g.fillRect(47, 8, 1, H - 8);       // creases
+      g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(31, 6, 2, 18);                                              // fly
+      shade(2, 10, 0.12); shade(52, 10, 0.12); g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, H - 3, W, 3);
+    } else if (kind === 'towel') {
+      g.fillStyle = 'rgba(255,255,255,.4)'; g.fillRect(0, 10, W, 3); g.fillRect(0, H - 18, W, 3);
+      g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, 14, W, 4); g.fillRect(0, H - 22, W, 4);               // woven bands
+      for (let y = 0; y < H; y += 2) { g.fillStyle = `rgba(0,0,0,${0.03 + (y % 4 ? 0.02 : 0)})`; g.fillRect(0, y, W, 1); }   // terry texture
+      g.fillStyle = 'rgba(0,0,0,.25)'; for (let x = 1; x < W; x += 3) g.fillRect(x, H - 5, 1, 5);          // fringe
+      shade(20, 12, 0.1);
+    } else if (kind === 'jacket') {
+      shade(14, 8, 0.12); shade(42, 8, 0.12);
+      g.fillStyle = 'rgba(245,245,240,.92)'; for (const x of [3, 6, W - 8, W - 5]) g.fillRect(x, 8, 2, H - 14);   // two white stripes down each sleeve
+      g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(0, H - 5, 12, 5); g.fillRect(W - 12, H - 5, 12, 5); g.fillRect(12, H - 4, W - 24, 4);   // ribbed cuffs and hem
+      g.fillStyle = '#9a9a92'; g.fillRect(31, 8, 2, H - 12);                                                  // zipper
+      g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.moveTo(24, 0); g.lineTo(32, 9); g.lineTo(40, 0); g.fill();   // collar
+    }
+  });
+  const m = lam({ map: tex, side: THREE.DoubleSide }); _garmMat.set(key, m); return m;
+}
+// one garment hanging from a line/pole at (x, top, z): wire hanger for tops, two pegs for the rest
+function hangGarment(b, kind, ci, x, top, z, ry = 0, s = 1) {
+  b.add(garmentGeo(kind), garmentMat(kind, ci), x, top - (kind === 'blouse' || kind === 'jacket' ? 0.045 : 0.005) * s, z, ry, 0, 0, s, s, 1);
+  const c = Math.cos(ry), sn = Math.sin(ry), at = (dx) => [x + dx * c, z - dx * sn];
+  if (kind === 'blouse' || kind === 'jacket') {
+    const [ax, az] = at(0); b.add(cyl(0.004, 0.004, 0.06, 3), M.steel, ax, top - 0.01, az);
+    for (const sd of [-1, 1]) { const [hx, hz] = at(sd * 0.1 * s); b.add(cyl(0.004, 0.004, 0.23 * s, 3), M.steel, hx, top - 0.04, hz, ry, 0, sd * 1.25); }
+  } else for (const sd of [-1, 1]) { const [px, pz] = at(sd * 0.12 * s); b.add(box(0.016, 0.05, 0.02), DM.wood, px, top - 0.005, pz, ry); }
+}
+function randomGarment(rr) { const r = rr(); return r < 0.4 ? 'blouse' : r < 0.6 ? 'trousers' : r < 0.9 ? 'towel' : 'jacket'; }
 function foldedClothes(b, x, z, rr, n = 3) { for (let i = 0; i < n; i++) b.add(box(0.28, 0.035, 0.22), DM.cloth[(rr() * DM.cloth.length) | 0], x + (rr() - 0.5) * 0.02, 0.8 + i * 0.037, z, (rr() - 0.5) * 0.2); }
 function spreadClothes(b, x, z, rr) { for (let i = 0; i < 3; i++) b.add(plane(0.5, 0.36), DM.cloth[(rr() * DM.cloth.length) | 0], x + (rr() - 0.5) * 0.6, 0.79 + i * 0.002, z + (rr() - 0.5) * 0.15, rr() * 3, -Math.PI / 2); }
 
@@ -195,7 +257,7 @@ function room(b, n, names, seed, opts = {}) {
   col2(xc + 1.1, -0.38, 2.0, 0.5, colList);
   // clothes line with towels and shirts
   b.add(cyl(0.004, 0.004, 2.8, 3), M.metalDark, xc, 2.25, -2.9, 0, 0, Math.PI / 2);
-  for (let i = 0; i < 5; i++) { const w = 0.3 + rr() * 0.25; b.add(plane(w, 0.45 + rr() * 0.25), DM.cloth[(rr() * 7) | 0], xc - 1.1 + i * 0.55, 2.12 - rr() * 0.05, -2.9, rr() * 0.2); }
+  for (let i = 0; i < 5; i++) { const k = randomGarment(rr); hangGarment(b, k === 'trousers' ? 'towel' : k, (rr() * 9) | 0, xc - 1.1 + i * 0.55, 2.25, -2.9, (rr() - 0.5) * 0.15, 0.85); }
   // basins under the lower bunks
   for (const s of [-1, 1]) b.add(cyl(0.22, 0.17, 0.1, 12, true), s < 0 ? M.red : M.blue, xc + s * 1.9, 0.05, -3.0);
   // poster above the left bunk, calendar by the door, clock above the lockers
@@ -341,8 +403,9 @@ function settleDepth() {
 function buildExtras201(b) {
   const xc = xcOf(201), rr = rng(77);
   for (const dx of [0.42, 0.56]) b.add(cyl(0.04, 0.035, 0.09, 10), DM.white, xc + dx, 0.83, ROOM_Z0 + 0.55);
-  b.add(plane(0.42, 0.62), DM.cloth[2], xc + 0.6, 1.15, -0.625, Math.PI);       // red track jacket on a locker door
-  b.add(plane(0.42, 0.62), DM.cloth[1], xc + 1.1, 1.18, -0.625, Math.PI);       // blue one next to it
+  b.add(garmentGeo('jacket'), garmentMat('jacket', 2), xc + 0.6, 1.5, -0.64, Math.PI, 0, 0, 0.78, 0.78, 1);   // red track jacket on a locker door
+  b.add(garmentGeo('jacket'), garmentMat('jacket', 1), xc + 1.1, 1.52, -0.64, Math.PI, 0, 0, 0.78, 0.78, 1);   // blue one next to it
+  for (const hx of [0.6, 1.1]) b.add(box(0.03, 0.03, 0.04), M.steel, xc + hx, 1.52, -0.635);
   for (const dx of [0.6, 1.1]) b.add(box(0.06, 0.03, 0.06), M.metalDark, xc + dx, 1.47, -0.64);
 }
 function enterG201() {
@@ -431,7 +494,7 @@ function buildStrums() {
 function initL2Audio() {
   if (!S.ctx || L2.audio) return;
   const ctx = S.ctx, A = L2.audio = {};
-  loadLockerSound();
+  loadLockerSound(); loadBallSounds();
   A.strums = buildStrums();
   // music bus: muffled through walls, panned toward the room it comes from
   A.bus = ctx.createGain(); A.bus.gain.value = 0;
@@ -480,15 +543,22 @@ function scheduleMusic() {
     L2.nextStrum += eighth; L2.step++;
   }
 }
+function synthBounce(sp) { sfx2.bounceSynth(sp); }
 const sfx2 = {
   knock() { for (let i = 0; i < 3; i++) { noiseHit({ type: 'lowpass', f: 520, peak: 0.55, dec: 0.07, when: i * 0.24 }); tone({ f: 130, peak: 0.2, dec: 0.09, when: i * 0.24 }); } },
   murmur() { noiseHit({ f: 380, f2: 520, q: 3, peak: 0.12, a: 0.08, dec: 0.5 }); noiseHit({ f: 600, f2: 420, q: 3, peak: 0.06, a: 0.05, dec: 0.4, when: 0.35 }); },
-  bounce(sp) { if (!S.ctx) return; const dest = spatialDest(sp); tone({ f: 72, peak: 0.5 * sp.vol, dec: 0.12, f2: 52, dest }); noiseHit({ type: 'lowpass', f: 380, peak: 0.35 * sp.vol, dec: 0.06, dest }); noiseHit({ type: 'lowpass', f: 300, peak: 0.12 * sp.vol, dec: 0.08, when: 0.13, dest }); },
+  bounce(sp) { playBounce(sp, 'floor'); },
+  bounceSynth(sp) { if (!S.ctx) return; const dest = spatialDest(sp); tone({ f: 72, peak: 0.5 * sp.vol, dec: 0.12, f2: 52, dest }); noiseHit({ type: 'lowpass', f: 380, peak: 0.35 * sp.vol, dec: 0.06, dest }); noiseHit({ type: 'lowpass', f: 300, peak: 0.12 * sp.vol, dec: 0.08, when: 0.13, dest }); },
   drip(sp) { if (!S.ctx) return; const dest = spatialDest(sp); tone({ f: 1400 + Math.random() * 500, f2: 700, peak: 0.08 * sp.vol, dec: 0.12, dest }); },
   slam(sp) { if (!S.ctx) return; const dest = spatialDest(sp); noiseHit({ type: 'lowpass', f: 260, peak: 0.6 * sp.vol, dec: 0.25, dest }); tone({ f: 60, peak: 0.25 * sp.vol, dec: 0.3, dest }); },
 };
 
 /* ---------- start / checkpoints ---------- */
+// the ball in your hands: half of it showing at the bottom edge of the view
+function placeHeldBall(down = 0) {
+  const d = 0.55, fy = camera.fov * Math.PI / 360;
+  L2.heldBall.position.set(0.03, -d * Math.tan(fy) + 0.01 - down, -d);
+}
 function startLevel2(cp) {
   buildLevel2();
   LEVEL = 2; G.ended = false; G.busy = false; G.seated = false; L2.ended = false;
@@ -537,6 +607,28 @@ function loadLockerSound() {
   if (!S.ctx || S.lockerBuf || S.lockerLoading) return;
   S.lockerLoading = true;
   fetch(SOUNDS.lockerDoor).then(r => r.arrayBuffer()).then(ab => S.ctx.decodeAudioData(ab)).then(buf => { S.lockerBuf = buf; }).catch(() => { S.lockerLoading = false; });
+}
+// recorded basketball ('ball basketball drop', freesound_community via Pixabay): three single bounces, and a ball dropping in
+const BOUNCE_CLIP = { starts: [0, 0.333, 0.666], dur: 0.283 };
+function loadBallSounds() {
+  if (!S.ctx || S.ballLoading) return; S.ballLoading = true;
+  const dec = (url) => fetch(url).then(r => r.arrayBuffer()).then(ab => S.ctx.decodeAudioData(ab));
+  dec(SOUNDS.bounces).then(b => { S.bounceBuf = b; }).catch(() => { });
+  dec(SOUNDS.ballIn).then(b => {
+    // find the first impact in the decoded clip (decoders may pad the start differently)
+    const d = b.getChannelData(0), n = Math.min(d.length, Math.floor(b.sampleRate * 0.4)); let mx = 0; for (let i = 0; i < n; i++) mx = Math.max(mx, Math.abs(d[i]));
+    let i0 = 0; while (i0 < n && Math.abs(d[i0]) < mx * 0.4) i0++;
+    S.ballInBuf = b; S.ballInOff = i0 / b.sampleRate;
+  }).catch(() => { });
+}
+function playBounce(sp, kind = 'floor') {
+  if (!S.ctx) return;
+  if (!S.bounceBuf) return synthBounce(sp);
+  const ctx = S.ctx, src = ctx.createBufferSource(); src.buffer = S.bounceBuf;
+  const rate = kind === 'board' ? 0.8 : kind === 'rim' ? 1.45 : 0.95 + Math.random() * 0.1; src.playbackRate.value = rate;
+  const g = ctx.createGain(); g.gain.value = Math.min(1.2, sp.vol * (kind === 'rim' ? 0.75 : 1.1));
+  src.connect(g).connect(spatialDest(sp));
+  src.start(ctx.currentTime, BOUNCE_CLIP.starts[(Math.random() * 3) | 0], BOUNCE_CLIP.dur / rate);
 }
 function lockerSound() {
   if (!S.ctx || !S.lockerBuf) return false;
@@ -731,7 +823,7 @@ function update2(dt) {
     s.position.set(L2.cup203.x + Math.sin(t * 6 + s.id) * 0.02, L2.cup203.y + 0.06 + t * 0.3, L2.cup203.z); s.lookAt(camera.position);
     s.material.opacity = 0.2 * Math.sin(t * Math.PI); s.visible = L2.phase !== 'k202' && L2.phase !== 's202';
   }
-  if (L2.holding) L2.heldBall.position.y = -0.2 + Math.sin(L2.t * 2) * 0.005;
+  if (L2.holding) placeHeldBall(Math.sin(L2.t * 2) * 0.004);
   if (L2.phase === 'stairs' && !L2.lockerOpen) {
     L2.ballT = (L2.ballT || 0) + dt;
     const fx = -Math.sin(G.yaw), fz = -Math.cos(G.yaw), lx = L2.lockerX - camera.position.x, lz = -0.6 - camera.position.z, ll = Math.hypot(lx, lz) || 1;

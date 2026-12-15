@@ -44,13 +44,8 @@ function buildL3Extras() {
   // ground beyond the copies (so the far lights stand over something)
   { const g = new THREE.Mesh(plane(CT.hw * 10, CT.hd * 10, 4), ZONE.concrete); g.rotation.x = -Math.PI / 2; g.position.y = -0.03; L3.inf.add(g); }
   addFlat(COURT_O.x - CT.hw * 5, COURT_O.x + CT.hw * 5, COURT_O.z - CT.hd * 5, COURT_O.z + CT.hd * 5, COURT_O.y, { need: () => L3.on && L3.stage >= 3 });
-  // the second ball, with a name on it
-  const tex = makeTex(64, 32, (g) => {
-    g.fillStyle = '#b9592a'; g.fillRect(0, 0, 64, 32); speckle(g, 64, 32, 200, ['#a14b1c', '#cf6c36'], 0.8, 1.6);
-    g.strokeStyle = '#2a1a10'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, 16); g.lineTo(64, 16); g.moveTo(16, 0); g.lineTo(16, 32); g.moveTo(48, 0); g.lineTo(48, 32); g.stroke();
-    g.fillStyle = '#16100c'; g.font = 'bold 13px "Noto Sans TC","PingFang TC",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('美', 32, 9); g.fillText('美', 32, 25);
-  });
-  L3.ball2 = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 12, 8), lam({ map: tex })); L3.ball2.visible = false; sc.add(L3.ball2);
+  // the second ball
+  L3.ball2 = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 12, 8), DM.ball); L3.ball2.visible = false; sc.add(L3.ball2);
   // the door: a wall standing on its own in the open, a green steel door, 洗衣間
   L3.doorG = new THREE.Group(); L3.doorG.visible = false; sc.add(L3.doorG);
   { const b = new Builder();
@@ -78,7 +73,7 @@ function buildL3Extras() {
 /* ---------- start ---------- */
 function startLevel3(cp) {
   buildLevel2(); buildL3Extras();
-  LEVEL = 2; G.ended = false; G.busy = false; G.seated = false; L2.ended = false;
+  LEVEL = 2; G.ended = false; G.busy = false; G.seated = false; L2.ended = false; L2.t = L2.t || 0;
   scene2.add(camera); if (tray.parent === camera) camera.remove(tray);
   ui.eat.style.display = 'none'; ui.clock.textContent = '20:30';
   initL2Audio(); setGain(S.hum, 0, 0.2); setGain(S.crowd, 0, 0.1); if (L2.audio) { setGain(L2.audio.radio, 0, 0.1); setGain(L2.audio.bus, 0, 0.1); }
@@ -143,7 +138,7 @@ function updateL3(dt) {
   if (L3.holding && !L3.pick && !L3.ended) {
     if (mouseDown) { L3.charging = true; L3.charge = Math.min(1, L3.charge + dt / 1.1); }
     else if (L3.charging) { throwBall(); }
-    L2.heldBall.position.y = -0.2 + Math.sin(L2.t * 2) * 0.005 - L3.charge * 0.06;
+    placeHeldBall(Math.sin(L3.t * 2) * 0.004 + L3.charge * 0.05);
   }
   if (powerEl) { powerEl.style.opacity = L3.charging ? 1 : 0; powerEl.firstChild.style.width = (L3.charge * 100).toFixed(0) + '%'; }
   // the door appears when you look the way the second ball came from
@@ -225,7 +220,7 @@ function ballStep(dt) {
     // floor
     if (p.y < BALL_R) {
       p.y = BALL_R;
-      if (v.y < -0.9) { const sp = spatial(p.x + ZONE.courtG.position.x, p.z + ZONE.courtG.position.z); sp.vol = Math.min(1, sp.vol * (0.4 + Math.min(1, -v.y / 6))); sfx2.bounce(sp); v.y = -v.y * 0.64; v.x *= 0.8; v.z *= 0.8; }
+      if (v.y < -0.9) { const sp = spatial(p.x + ZONE.courtG.position.x, p.z + ZONE.courtG.position.z); sp.vol = Math.min(1, sp.vol * (0.4 + Math.min(1, -v.y / 6))); playBounce(sp, 'floor'); v.y = -v.y * 0.64; v.x *= 0.8; v.z *= 0.8; }
       else { v.y = 0; const k = Math.exp(-1.5 * h); v.x *= k; v.z *= k; L3.flying = false; }
     }
     for (const H of HOOPS3) {
@@ -235,14 +230,14 @@ function ballStep(dt) {
       if (d < rr) {
         const nx = ex / d, ny = ey / d, nz = ez / d, vn = v.x * nx + v.y * ny + v.z * nz;
         p.x += nx * (rr - d); p.y += ny * (rr - d); p.z += nz * (rr - d);
-        if (vn < 0) { v.x -= 1.6 * vn * nx; v.y -= 1.6 * vn * ny; v.z -= 1.6 * vn * nz; const sp = spatial(p.x + ZONE.courtG.position.x, p.z + ZONE.courtG.position.z); sp.bright = 1; sp.vol *= Math.min(1, -vn / 4); sfx2.bounce(sp); }
+        if (vn < 0) { v.x -= 1.6 * vn * nx; v.y -= 1.6 * vn * ny; v.z -= 1.6 * vn * nz; const sp = spatial(p.x + ZONE.courtG.position.x, p.z + ZONE.courtG.position.z); sp.bright = 1; sp.vol *= Math.min(1, -vn / 4); playBounce(sp, 'rim'); }
       }
       // through the hoop, going down
       if (py > H.c.y && p.y <= H.c.y && dh < 0.22) { L3.makes++; v.x *= 0.35; v.z *= 0.35; v.y *= 0.6; noiseHit({ type: 'highpass', f: 1800, peak: 0.05, a: 0.02, dec: 0.22 }); }
       // backboard
       const bf = H.bx - H.sd * 0.03;
       if (Math.abs(p.z) < 0.9 + BALL_R && p.y > 2.875 - BALL_R && p.y < 3.925 + BALL_R && (p.x - bf) * H.sd > -BALL_R && (p.x - H.bx) * H.sd < 0.05) {
-        if (v.x * H.sd > 0) { v.x = -v.x * 0.6; p.x = bf - H.sd * BALL_R; const sp = spatial(p.x + ZONE.courtG.position.x, p.z + ZONE.courtG.position.z); sp.bright = 0.7; sfx2.bounce(sp); }
+        if (v.x * H.sd > 0) { v.x = -v.x * 0.6; p.x = bf - H.sd * BALL_R; const sp = spatial(p.x + ZONE.courtG.position.x, p.z + ZONE.courtG.position.z); sp.bright = 0.8; sp.vol *= Math.min(1, Math.abs(v.x) / 4 + 0.2); playBounce(sp, 'board'); }
       }
       // post
       const ddx = p.x - H.px, ddz = p.z; if (p.y < 3.4 && ddx * ddx + ddz * ddz < (0.1 + BALL_R) ** 2) { const dd = Math.hypot(ddx, ddz) || 1e-6; p.x = H.px + ddx / dd * (0.1 + BALL_R); p.z = ddz / dd * (0.1 + BALL_R); const vn = (v.x * ddx + v.z * ddz) / dd; if (vn < 0) { v.x -= 1.6 * vn * ddx / dd; v.z -= 1.6 * vn * ddz / dd; } }
@@ -264,35 +259,60 @@ function ballStep(dt) {
 }
 
 /* ---------- the fourth time: another ball ---------- */
+// The second ball comes bouncing in. Its bounces are the bounces in the recording ('ball basketball drop'):
+// impact times (s, from the first impact), then it rolls for ROLL_T and stops.
+const BALL2_B = [0, 0.579, 1.056, 1.458, 1.802, 2.094, 2.346, 2.563, 2.750, 2.910, 3.048, 3.173, 3.278, 3.367], BALL2_ROLL = 1.98;
+function ball2At(R, t, out) {
+  const B = BALL2_B, n = B.length, vh = (i) => R.vh0 * Math.pow(0.95, i);
+  let y = BALL_R, d = 0;
+  if (t < 0) { const s = -t, vy = G3 * (B[1] - B[0]) / 2; y = BALL_R + vy * s - 0.5 * G3 * s * s; d = -vh(0) * s; }
+  else if (t < B[n - 1]) {
+    let i = 0; while (B[i + 1] <= t) i++;
+    for (let j = 0; j < i; j++) d += vh(j) * (B[j + 1] - B[j]);
+    const s = t - B[i], dl = B[i + 1] - B[i]; y = BALL_R + (G3 * dl / 2) * s - 0.5 * G3 * s * s; d += vh(i) * s;
+  } else {
+    for (let j = 0; j < n - 1; j++) d += vh(j) * (B[j + 1] - B[j]);
+    const s = Math.min(t - B[n - 1], BALL2_ROLL), vr = vh(n - 1); d += vr * (s - s * s / (2 * BALL2_ROLL));
+  }
+  out.copy(R.start).addScaledVector(R.dir, d); out.y = Math.max(BALL_R, y);
+  return d;
+}
 function startRollIn() {
   setObjective('……');
   const me = toLocal(G.pos); me.x -= COURT_O.x; me.z -= COURT_O.z;   // court-local
   const f = new THREE.Vector3(-Math.sin(G.yaw), 0, -Math.cos(G.yaw));
-  const ang = 1.95 * (Math.random() < 0.5 ? 1 : -1);   // from behind, off to one side: somewhere you are not looking
+  const ang = 0.8 * (Math.random() < 0.5 ? 1 : -1);   // from the edge of your view: you see it come bouncing in
   const from = f.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), ang).normalize();
-  const target = new THREE.Vector3(me.x, BALL_R, me.z).addScaledVector(f, 1.3);
-  const start = target.clone().addScaledVector(from, 8.5);
-  start.x = Math.max(-CT.hw * 4, Math.min(CT.hw * 4, start.x)); start.z = Math.max(-CT.hd * 4, Math.min(CT.hd * 4, start.z));
-  const dir = target.clone().sub(start); const dist = dir.length(); dir.normalize();
-  L3.roll = { p: start, v: dir.multiplyScalar(0.62 * dist), from, done: false, t: 0, src: null };
-  L3.ball2.position.copy(start); L3.ball2.visible = true;
-  if (S.ctx) {
-    const ctx = S.ctx, src = ctx.createBufferSource(); src.buffer = S.brown; src.loop = true; src.start();
-    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 220; bp.Q.value = 0.9;
+  const side = new THREE.Vector3(-f.z, 0, f.x).multiplyScalar(Math.sign(ang) * -0.6);   // stops a little to the side it came from, not behind the ball in your hands
+  const target = new THREE.Vector3(me.x, BALL_R, me.z).addScaledVector(f, 2.6).add(side);
+  const D = 7.0, start = target.clone().addScaledVector(from, D), dir = from.clone().negate();
+  // horizontal speed so that it ends up exactly at the target when the recording stops rolling
+  let k = 0; for (let j = 0; j < BALL2_B.length - 1; j++) k += Math.pow(0.95, j) * (BALL2_B[j + 1] - BALL2_B[j]);
+  k += Math.pow(0.95, BALL2_B.length - 1) * BALL2_ROLL / 2;
+  const R = L3.roll = { start, dir, from, vh0: D / k, done: false, t: -0.05, lastD: -1e9, t0: null };
+  ball2At(R, R.t, L3.ball2.position); L3.ball2.visible = true;
+  if (S.ctx && S.ballInBuf) {
+    const ctx = S.ctx, src = ctx.createBufferSource(); src.buffer = S.ballInBuf;
     const g = ctx.createGain(); g.gain.value = 0; const pn = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
-    src.connect(bp).connect(g).connect(pn).connect(S.master); L3.roll.snd = { src, g, pn };
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 8000;
+    src.connect(g).connect(lp).connect(pn).connect(S.master);
+    const when = ctx.currentTime + 0.05; src.start(when);
+    R.t0 = when + S.ballInOff; R.snd = { src, g, pn, lp };
   }
 }
 function rollStep(dt) {
   const R = L3.roll; if (R.done) return;
-  R.t += dt; const k = Math.exp(-0.62 * dt); R.v.multiplyScalar(k); R.p.addScaledVector(R.v, dt);
-  L3.ball2.position.copy(R.p); L3.ball2.rotation.x += R.v.z * dt / BALL_R; L3.ball2.rotation.z -= R.v.x * dt / BALL_R;
-  const sp = R.v.length();
+  R.t = R.t0 != null ? S.ctx.currentTime - R.t0 : R.t + dt;   // follow the recording's clock
+  const d = ball2At(R, R.t, L3.ball2.position);
+  if (R.lastD > -1e8) { const dd = d - R.lastD; L3.ball2.rotation.x += R.dir.z * dd / BALL_R; L3.ball2.rotation.z -= R.dir.x * dd / BALL_R; }
+  R.lastD = d;
   if (R.snd) {
-    const w = spatial(R.p.x + ZONE.courtG.position.x, R.p.z + ZONE.courtG.position.z);
-    R.snd.g.gain.setTargetAtTime(Math.min(0.5, sp * 0.12) * w.vol, S.ctx.currentTime, 0.05); if (R.snd.pn.pan) R.snd.pn.pan.setTargetAtTime(w.pan, S.ctx.currentTime, 0.05);
+    const p = L3.ball2.position, w = spatial(p.x + ZONE.courtG.position.x, p.z + ZONE.courtG.position.z), now = S.ctx.currentTime;
+    R.snd.g.gain.setTargetAtTime(Math.min(1, 0.25 + w.vol * 1.6), now, 0.03);
+    if (R.snd.pn.pan) R.snd.pn.pan.setTargetAtTime(w.pan, now, 0.03);
+    R.snd.lp.frequency.setTargetAtTime(1500 + 6500 * (w.bright != null ? w.bright : 1), now, 0.05);
   }
-  if (sp < 0.08) { R.done = true; if (R.snd) { R.snd.g.gain.setTargetAtTime(0, S.ctx.currentTime, 0.1); setTimeout(() => { try { R.snd.src.stop(); } catch (e) { } }, 600); } }
+  if (R.t > BALL2_B[BALL2_B.length - 1] + BALL2_ROLL) R.done = true;
 }
 function showDoor3() {
   L3.doorUp = true; L3.blink = 0.16; lampClunk(0.28);

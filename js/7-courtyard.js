@@ -231,7 +231,7 @@ function buildCourt() {
         const lit = rr(); bF.add(plane(1.3, 1.25), lit < 0.78 ? ZONE.winDark : ZONE.winMats[lit < 0.88 ? 0 : 1 + ((rr() * 3) | 0)], x, y, z, f.ry);
         if (fl > 0 && rr() < 0.3) {                          // laundry on a pole under the window
           const [lx, ly, lz] = along(t, y0 + 1.0, 0.5); bF.add(cyl(0.015, 0.015, 1.6, 4), M.metalDark, lx, ly, lz, f.ry, 0, Math.PI / 2);
-          for (let k = 0; k < 3; k++) { const [cx2, cy2, cz2] = along(t - 0.5 + k * 0.5, y0 + 0.72, 0.5); bF.add(plane(0.36, 0.5), DM.cloth[(rr() * 7) | 0], cx2, cy2, cz2, f.ry); }
+          for (let k = 0; k < 3; k++) { const [cx2, , cz2] = along(t - 0.5 + k * 0.5, 0, 0.5); hangGarment(bF, randomGarment(rr), (rr() * 9) | 0, cx2, y0 + 0.99, cz2, f.ry, 0.9); }
         }
       }
     }
@@ -552,7 +552,7 @@ function updateZone(dt) {
   ZONE.camY += (G.y + EYE - ZONE.camY) * (1 - Math.exp(-dt * 16));
   camera.position.set(G.pos.x, ZONE.camY + Math.sin(G.bob) * 0.03 * CFG.bob, G.pos.z);
   camera.rotation.set(G.pitch, G.yaw, 0); camera.updateMatrixWorld();
-  if (L2.holding) L2.heldBall.position.y = -0.2 + Math.sin(L2.t * 2) * 0.005;
+  if (L2.holding) placeHeldBall(Math.sin(L2.t * 2) * 0.004);
   lowState(dt, L);
 
   // which part of the space you're in
