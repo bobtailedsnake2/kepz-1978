@@ -230,10 +230,10 @@ function ballStep(dt) {
       if (d < rr) {
         const nx = ex / d, ny = ey / d, nz = ez / d, vn = v.x * nx + v.y * ny + v.z * nz;
         p.x += nx * (rr - d); p.y += ny * (rr - d); p.z += nz * (rr - d);
-        if (vn < 0) { v.x -= 1.6 * vn * nx; v.y -= 1.6 * vn * ny; v.z -= 1.6 * vn * nz; const sp = spatial(p.x + ZONE.courtG.position.x, p.z + ZONE.courtG.position.z); sp.bright = 1; sp.vol *= Math.min(1, -vn / 4); playBounce(sp, 'rim'); }
+        if (vn < 0) { v.x -= 1.6 * vn * nx; v.y -= 1.6 * vn * ny; v.z -= 1.6 * vn * nz; const sp = spatial(p.x + ZONE.courtG.position.x, p.z + ZONE.courtG.position.z); sp.bright = 1; sp.vol *= Math.min(1, -vn / 4); playBounce(sp, 'rim'); L3.rimT = L3.t; }
       }
       // through the hoop, going down
-      if (py > H.c.y && p.y <= H.c.y && dh < 0.22) { L3.makes++; v.x *= 0.35; v.z *= 0.35; v.y *= 0.6; noiseHit({ type: 'highpass', f: 1800, peak: 0.05, a: 0.02, dec: 0.22 }); }
+      if (py > H.c.y && p.y <= H.c.y && dh < 0.22) { L3.makes++; v.x *= 0.35; v.z *= 0.35; v.y *= 0.6; playSwish(spatial(H.c.x + ZONE.courtG.position.x, H.c.z + ZONE.courtG.position.z), L3.rimT > 0 && L3.t - L3.rimT < 0.6); }
       // backboard
       const bf = H.bx - H.sd * 0.03;
       if (Math.abs(p.z) < 0.9 + BALL_R && p.y > 2.875 - BALL_R && p.y < 3.925 + BALL_R && (p.x - bf) * H.sd > -BALL_R && (p.x - H.bx) * H.sd < 0.05) {

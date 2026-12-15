@@ -614,6 +614,7 @@ function loadBallSounds() {
   if (!S.ctx || S.ballLoading) return; S.ballLoading = true;
   const dec = (url) => fetch(url).then(r => r.arrayBuffer()).then(ab => S.ctx.decodeAudioData(ab));
   dec(SOUNDS.bounces).then(b => { S.bounceBuf = b; }).catch(() => { });
+  dec(SOUNDS.swish).then(b => { S.swishBuf = b; }).catch(() => { });
   dec(SOUNDS.ballIn).then(b => {
     // find the first impact in the decoded clip (decoders may pad the start differently)
     const d = b.getChannelData(0), n = Math.min(d.length, Math.floor(b.sampleRate * 0.4)); let mx = 0; for (let i = 0; i < n; i++) mx = Math.max(mx, Math.abs(d[i]));
@@ -621,7 +622,19 @@ function loadBallSounds() {
     S.ballInBuf = b; S.ballInOff = i0 / b.sampleRate;
   }).catch(() => { });
 }
+// net swish ('basketball net swish sound', freesound_community via Pixabay): s = clip start, d = length, on = where the net sound begins
+const SWISH_CLIPS = [{"s": 0.0, "d": 0.33, "on": 0.0282, "k": "clean"}, {"s": 0.38, "d": 0.32, "on": 0.0349, "k": "clean"}, {"s": 0.75, "d": 0.34, "on": 0.0126, "k": "clean"}, {"s": 1.14, "d": 0.3, "on": 0.0735, "k": "clean"}, {"s": 1.49, "d": 0.45, "on": 0.0066, "k": "dirty"}, {"s": 1.99, "d": 0.48, "on": 0.0186, "k": "dirty"}];
+function playSwish(sp, rattled) {
+  if (L3.log) L3.log.push([L3.t, 'swish', sp.vol]);
+  if (!S.ctx || !S.swishBuf) return;
+  const pool = SWISH_CLIPS.filter(c => c.k === (rattled ? 'dirty' : 'clean')), c = pool[(Math.random() * pool.length) | 0];
+  const lead = 0.02, skip = Math.max(0, c.on - lead);   // the net starts sounding a moment before the ball's centre passes the rim
+  const src = S.ctx.createBufferSource(); src.buffer = S.swishBuf;
+  const g = S.ctx.createGain(); g.gain.value = Math.min(1.2, 0.35 + sp.vol * 1.2);
+  src.connect(g).connect(spatialDest(sp)); src.start(S.ctx.currentTime, c.s + skip, c.d - skip);
+}
 function playBounce(sp, kind = 'floor') {
+  if (L3.on && L3.log) L3.log.push([L3.t, kind, sp.vol]);
   if (!S.ctx) return;
   if (!S.bounceBuf) return synthBounce(sp);
   const ctx = S.ctx, src = ctx.createBufferSource(); src.buffer = S.bounceBuf;
