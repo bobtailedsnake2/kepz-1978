@@ -584,17 +584,7 @@ function updateZone(dt) {
   // courtyard floodlights: three of four work; they come on as the door opens
   ZONE.lamps.forEach((lp, i) => { const dead = i === 2, f = ZONE.flash ? 0.05 : (Math.random() < 0.004 ? 0.6 : 1); lp.l.intensity = dead ? 0 : 11 * f * ZONE.lampK; lp.sp.material.opacity = dead ? 0 : f * 0.8; lp.head.material.color.setHex(dead ? 0x1a2220 : 0xe6fff4); });
 
-  // the ball you can hear: below you, then out in the courtyard; it stops when you step onto the court
   const onCourt = Math.abs(L.x - COURT_O.x) < 14 && Math.abs(L.z - COURT_O.z) < 7.5;
-  if (!ZONE.placed && S.ctx && !onCourt) {
-    L2.dribbleT -= dt;
-    if (L2.dribbleT <= 0) {
-      L2.dribbleT = 0.62;
-      const src = ZONE.doorT > 0.3 ? spatial(COURT_O.x + 12.5 + LOW_OFF.x, COURT_O.z + LOW_OFF.z) : spatial(COURT_O.x + LOW_OFF.x, HALL_Z0 + LOW_OFF.z);
-      const deep = clamp01(-G.y / 7.8); src.vol = Math.max(src.vol, 0.04 + 0.16 * deep) * (ZONE.doorT > 0.3 ? 1 : 0.6 + 0.4 * deep); src.bright = Math.max(src.bright, 0.2 + 0.5 * deep);
-      sfx2.bounce(src);
-    }
-  }
   if (onCourt && !ZONE.stepped) { ZONE.stepped = true; setObjective('中圈裡，三雙球鞋<small>排得整整齊齊</small>'); }
 
   // what you are looking at

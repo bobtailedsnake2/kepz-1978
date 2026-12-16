@@ -903,10 +903,8 @@ function update2(dt) {
     for (const n of [202, 203]) if (L2.radioOn[n] && (L2.open[n] || rNow === n)) { const sp = spatial(xcOf(n) - 0.38, ROOM_Z0 + 0.3); rad = Math.max(rad, (rNow === n ? 0.55 : 0.18) * Math.min(1, sp.vol * 2.2)); }
     if (L2.lockerOpen) rad = 0;   // once your locker is open, no more music or radio
     setGain(A.radio, rad, L2.lockerOpen ? 0.15 : 0.2);
-    // ball bouncing somewhere past the stairwell door
     if (L2.extension && !L2.ended) {
-      L2.dribbleT -= dt;
-      if (L2.dribbleT <= 0) { L2.dribbleT = 0.62 + (Math.random() < 0.15 ? 0.6 : 0); const sp = spatial(L2.lockerX, -0.3); sp.vol = Math.max(sp.vol, 0.06) * (L2.lockerOpen ? 1 : 0.55); sp.bright *= L2.lockerOpen ? 1 : 0.5; sfx2.bounce(sp); }
+      // (no more phantom dribbling: the only ball you hear in this level is the one rolling off your bed)
       L2.doorSlamT -= dt; if (L2.doorSlamT <= 0) { L2.doorSlamT = 18 + Math.random() * 20; sfx2.slam(spatial(camera.position.x + (Math.random() < 0.5 ? -1 : 1) * (12 + Math.random() * 10), -1)); }
     }
     // wall clocks tick (the one in the room you're in, or the nearest door)
