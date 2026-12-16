@@ -100,8 +100,8 @@ function startLevel3(cp) {
   L3.left.visible = false; L3.inf.visible = false; ZONE.facadeG.visible = true; ZONE.lowG.visible = true; ZONE.door.visible = true; L3.ball2.visible = false; L3.doorG.visible = false; L3.leaf.rotation.y = 0;
   L2.zone = 'court';
   const O = ZONE.courtG.position;
-  G.pos.set(O.x - 2.1, 0, O.z + 1.3); G.y = COURT_O.y; ZONE.camY = G.y + EYE; G.vx = G.vz = 0;
-  G.yaw = Math.atan2(-(-0.25 + 2.1), -(0 - 1.3)); G.pitch = -0.56;
+  G.pos.set(O.x - 1.45, 0, O.z + 0.95); G.y = COURT_O.y; ZONE.camY = G.y + EYE; G.vx = G.vz = 0;   // the ball within reach
+  G.yaw = Math.atan2(-(-0.25 + 1.45), -(0 - 0.95)); G.pitch = -0.72;
   setObjective('撿起籃球<small>她們說好要一起來打球</small>');
   if (cp === 'l3-late') {   // testing: straight to the last pick-up
     L3.shots = 9; L3.picks = 9; for (let s = 1; s <= 9; s++) applyStage3(s, true); L3.pend.forEach(p => p.fn()); L3.pend = []; L3.timers.forEach(t => t.fn()); L3.timers = [];
@@ -167,6 +167,12 @@ function applyStage3(n, silent) {
 
 /* ---------- per frame ---------- */
 const rayL3 = new THREE.Raycaster(); rayL3.far = 2.6;
+const _bw = new THREE.Vector3(), _cf = new THREE.Vector3();
+function ballInReach(mesh) {   // within 1.8 m of where you stand (on the ground or up to 2.6 m in the air) and roughly in front of you
+  _bw.copy(mesh.position).add(ZONE.courtG.position).sub(camera.position);
+  const h = Math.hypot(_bw.x, _bw.z); if (h > 1.8 || mesh.position.y > 2.6) return false;
+  return h < 0.5 || (_bw.x * -Math.sin(G.yaw) + _bw.z * -Math.cos(G.yaw)) / h > 0.5;
+}
 function updateL3(dt) {
   G.time += dt; L2.t += dt; L3.t += dt; preUpdate(dt);
   if (L3.pick) pickAnim(dt); else if (!L3.ended) moveLow(dt, L3.inRoom);
@@ -199,9 +205,15 @@ function updateL3(dt) {
   }
   if (powerEl) { powerEl.style.opacity = L3.charging ? 1 : 0; powerEl.firstChild.style.width = (L3.charge * 100).toFixed(0) + '%'; }
   // the door appears when you look the way the second ball came from
+  // the door: on the side the second ball came from — but it only arrives while that spot is out of view
   if (L3.got2 && !L3.doorUp && !L3.pick) {
-    _l3f.set(-Math.sin(G.yaw), 0, -Math.cos(G.yaw));
-    if (_l3f.dot(L3.roll.from) > 0.86) showDoor3();
+    const me = meLocal(), f = L3.roll.from, sx = -f.z, sz = f.x, at = new THREE.Vector3(me.x + f.x * 5.2, 0, me.z + f.z * 5.2);
+    _frus.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    let seen = false;
+    for (const [a, y] of [[-0.9, 0], [0.9, 0], [-0.9, 2.4], [0.9, 2.4], [0, 1.2]]) {
+      if (_frus.containsPoint(_l3v.set(at.x + sx * a, y, at.z + sz * a).add(ZONE.courtG.position))) { seen = true; break; }
+    }
+    if (!seen) showDoor3(at);
   }
   if (L3.doorUp && L3.doorOpen) {   // the door swings open on the iron-door recording's timing (outwards, towards you)
     const t = L3.doorT0 != null && S.ctx ? S.ctx.currentTime - L3.doorT0 : (L3.doorTT = (L3.doorTT || 0) + dt);
@@ -228,12 +240,13 @@ function updateL3(dt) {
   let lab = null; L3.cur = null;
   if (!G.busy && !L3.pick && !L3.ended) {
     const hits = [];
-    if (!L3.holding && !L3.got2 && !L3.flying && L3.v.length() < 1.4) { L3.ballHit.position.copy(L3.ball.position); L3.ballHit.updateMatrixWorld(); hits.push(L3.ballHit); }
-    if (L3.roll && L3.roll.done && !L3.got2) { L3.ball2Hit.position.copy(L3.ball2.position); L3.ball2Hit.updateMatrixWorld(); hits.push(L3.ball2Hit); }
-    if (L3.doorUp && !L3.doorOpen) { L3.doorHit.updateMatrixWorld(); hits.push(L3.doorHit); }
-    if (hits.length) {
-      rayL3.setFromCamera(center, camera); const r = rayL3.intersectObjects(hits, false);
-      if (r.length) { L3.cur = r[0].object; lab = L3.cur.userData.type === 'door3' ? '打開門（洗衣間）' : '撿起籃球'; }
+    // the balls: close enough and roughly in front of you is enough — on the ground, rolling, or in the air
+    if (!L3.holding && !L3.got2 && L3.ball.visible && L3.t - (L3.throwT || -9) > 0.7 && ballInReach(L3.ball)) L3.cur = L3.ballHit;
+    else if (L3.roll && L3.roll.done && !L3.got2 && ballInReach(L3.ball2)) L3.cur = L3.ball2Hit;
+    if (L3.cur) lab = '撿起籃球';
+    else if (L3.doorUp && !L3.doorOpen) {
+      L3.doorHit.updateMatrixWorld(); rayL3.setFromCamera(center, camera); const r = rayL3.intersectObjects([L3.doorHit], false);
+      if (r.length) { L3.cur = r[0].object; lab = '打開門（洗衣間）'; }
     }
   }
   if (lab) { ui.prompt.innerHTML = `<span class="key">${MOBILE ? '互動' : 'E'}</span>${lab}`; ui.prompt.style.opacity = 1; } else ui.prompt.style.opacity = 0;
@@ -258,13 +271,25 @@ function interactL3() {
 }
 
 /* ---------- bending down for the ball ---------- */
-function startPick(which = 1) { L3.pick = { t: 0, p0: G.pitch, dip: 0, swapped: false, which }; G.vx = G.vz = 0; L3.charging = false; L3.charge = 0; }
+function startPick(which = 1) {
+  L3.pick = { t: 0, p0: G.pitch, dip: 0, swapped: false, which }; G.vx = G.vz = 0; L3.charging = false; L3.charge = 0;
+  if (which === 1 && (L3.ball.position.y > 0.45 || L3.v.length() > 0.6)) {   // in the air / still moving: you catch it
+    const cp = camLocal(_l3v), b = L3.ball.position;
+    Object.assign(L3.pick, { catch: true, tp: Math.max(-1.1, Math.min(0.5, Math.atan2(b.y - cp.y, Math.hypot(b.x - cp.x, b.z - cp.z)))) });
+    L3.v.set(0, 0, 0); L3.pick.freeze = true;
+  }
+}
 function pickAnim(dt) {
-  const P = L3.pick; P.t = Math.min(1, P.t + dt / 0.85);
-  const u = P.t, ease = (x) => x * x * (3 - 2 * x);
-  P.dip = 0.55 * Math.sin(Math.PI * u);
-  G.pitch = u < 0.5 ? lerp(P.p0, -1.1, ease(u / 0.5)) : lerp(-1.1, -0.1, ease((u - 0.5) / 0.5));
-  if (u >= 0.5 && !P.swapped) {   // hands on the ball, eyes on the ground: this is when the world changes
+  const P = L3.pick; P.t = Math.min(1, P.t + dt / (P.catch ? 0.4 : 0.85));
+  const u = P.t, ease = (x) => x * x * (3 - 2 * x), us = P.catch ? 0.4 : 0.5;
+  if (P.catch) {   // a quick grab: eyes to the ball, then back up
+    P.dip = 0.12 * Math.max(0, -P.tp) * Math.sin(Math.PI * u);
+    G.pitch = u < us ? lerp(P.p0, P.tp, ease(u / us)) : lerp(P.tp, Math.max(P.tp, -0.1), ease((u - us) / (1 - us)));
+  } else {
+    P.dip = 0.55 * Math.sin(Math.PI * u);
+    G.pitch = u < 0.5 ? lerp(P.p0, -1.1, ease(u / 0.5)) : lerp(-1.1, -0.1, ease((u - 0.5) / 0.5));
+  }
+  if (u >= us && !P.swapped) {   // hands on the ball, eyes on the ground: this is when the world changes
     P.swapped = true;
     if (P.which === 2) {   // the second ball: you take it, and let the first one go
       L3.ball2.visible = false; L3.got2 = true; dropBall1();
@@ -303,14 +328,14 @@ function throwBall() {
   }
   _l3f.y += 0.95; _l3f.normalize();   // shots go up in an arc, the way people actually shoot
   L3.v.copy(_l3f).multiplyScalar(4.8 + c * 7.2);
-  L3.ball.visible = true; L3.flying = true; L3.shots++;
+  L3.ball.visible = true; L3.flying = true; L3.shots++; L3.throwT = L3.t;
   noiseHit({ type: 'bandpass', f: 700, peak: 0.05, dec: 0.08 });
   if (L3.picks < SHOTS3) setObjective('去撿球');
   L3.shotEv = L3.shots;
 }
 function ballStep(dt) {
   const p = L3.ball.position, v = L3.v;
-  if (!L3.ball.visible || (v.lengthSq() < 1e-6 && p.y <= BALL_R + 1e-4)) return;
+  if ((L3.pick && L3.pick.freeze && !L3.pick.swapped) || !L3.ball.visible || (v.lengthSq() < 1e-6 && p.y <= BALL_R + 1e-4)) return;
   const n = 6, h = dt / n, lim = L3.endless ? 5 : 1;
   for (let s = 0; s < n; s++) {
     const py = p.y;
@@ -413,29 +438,28 @@ function rollStep(dt) {
   }
   if (R.t > BALL2_B[BALL2_B.length - 1] + BALL2_ROLL) R.done = true;
 }
-function showDoor3() {
-  L3.doorUp = true; L3.blink = 0.16; lampClunk(0.28);
+function showDoor3(at) {
+  L3.doorUp = true; lampClunk(0.28);   // a dull clunk somewhere behind you, and the music is gone
   stopMusic3();
-  const me = toLocal(G.pos); me.x -= COURT_O.x; me.z -= COURT_O.z;
-  const at = new THREE.Vector3(me.x, 0, me.z).addScaledVector(L3.roll.from, 5.2);
+  if (!at) { const me = meLocal(); at = new THREE.Vector3(me.x, 0, me.z).addScaledVector(L3.roll.from, 5.2); }
   L3.doorG.position.set(at.x, 0, at.z);
   L3.doorG.rotation.y = Math.atan2(-L3.roll.from.x, -L3.roll.from.z);   // facing you
   L3.doorG.visible = true; L3.doorG.updateMatrixWorld(true);
   setObjective('');
 }
-function finishLevel3() {
-  L3.ended = true; G.busy = true;
-  setTimeout(() => { ui.fade.style.opacity = 1; }, 300);
+function finishLevel3(wait = 300) {
+  L3.ended = true; G.busy = true; G.vx = G.vz = 0;
+  setTimeout(() => { ui.fade.style.opacity = 1; }, wait);
   setTimeout(() => {
     document.exitPointerLock?.();
     $('endEyebrow').textContent = 'LEVEL 03 · EXERCISE TIME';
     $('endTitle').textContent = '第三關　完成';
     $('endText').textContent = `投了 ${L3.shots} 顆球，進了 ${L3.makes} 顆。她們一直沒有來。`;
-    $('stats').textContent = '另一顆球上，寫著「美」　·　下一關：洗衣間（製作中）';
+    $('stats').textContent = '下一關：洗衣間（製作中）';
     $('nextBtn').style.display = 'none';
     ui.end.style.display = 'flex'; ui.hud.style.display = 'none'; G.ended = true;
     if (powerEl) powerEl.style.opacity = 0;
-  }, 3300);
+  }, wait + 3000);
 }
 
 function stopMusic3() {   // cut, mid-note, echo and all
@@ -495,7 +519,7 @@ function scheduleMusic3() {
 
 /* ---------- 洗衣間: a laundry room behind the door. It is built far away (L3_Q) and seen through the doorway; stepping through moves you there. ---------- */
 const L3_Q = new THREE.Vector3(400, 0, 0);
-const LR = { w: 1.85, d: 16.0, h: 2.8 };   // narrow and long: 3.7 m across, 16 m deep
+const LR = { w: 1.85, d: 72.0, h: 2.8 };   // narrow, and it just keeps going: 3.7 m across; the far end is lost in the dark long before 72 m
 function laundryTex() {
   return {
     tile: makeTex(64, 64, (g) => { g.fillStyle = '#9fb9a8'; g.fillRect(0, 0, 64, 64); for (let y = 0; y < 64; y += 8) for (let x = 0; x < 64; x += 8) { g.fillStyle = `rgba(255,255,255,${0.05 + Math.random() * 0.08})`; g.fillRect(x + 1, y + 1, 6, 6); } g.fillStyle = 'rgba(60,70,62,.55)'; for (let i = 0; i < 64; i += 8) { g.fillRect(i, 0, 1, 64); g.fillRect(0, i, 64, 1); } blots(g, 64, 64, 3, 'rgba(70,60,40,.18)', 4, 14); }),
@@ -505,7 +529,7 @@ function laundryTex() {
   };
 }
 // ceiling tubes down the room: [z, brightness]. the second one stutters, the third is dead, the far one barely glows
-const LR_TUBES = [-2.4, -6.4, -10.4, -14.4], LR_TUBE_I = [0.7, 0.5, 0, 0.22];
+const LR_TUBES = Array.from({ length: 17 }, (_, i) => -2.4 - i * 4), LR_TUBE_I = [0.7, 0.5, 0, 0.22];   // only the first four cast light; the rest just glow, or don't
 function buildLaundry() {
   const T = laundryTex(), b = new Builder(), W = LR.w, D = LR.d, H = LR.h;
   const tile = lam({ map: T.tile }), wet = lam({ map: T.wet }), rib = lam({ map: T.rib }), grate = lam({ map: T.grate }), conc = lam({ color: 0x8b8d87 });
@@ -539,13 +563,13 @@ function buildLaundry() {
   }
   // clotheslines across the room: work uniforms, towels
   const rr = rng(2103);
-  for (const z of [-3.2, -5.9, -8.8, -11.6, -14.2]) {
+  for (let z = -3.2; z > -LR.d + 2; z -= 2.85) {
     b.add(cyl(0.004, 0.004, W * 2, 3), M.metalDark, 0, 2.3, z, 0, 0, Math.PI / 2);
     const n = Math.floor((W * 2 - 0.5) / 0.72);
     for (let i = 0; i < n; i++) { if (rr() < 0.2) continue; const k = i % 3 === 1 ? 'towel' : 'blouse'; hangGarment(b, k, k === 'blouse' ? (rr() < 0.7 ? 9 : 10) : (rr() * 7) | 0, -W + 0.5 + i * 0.72 + (rr() - 0.5) * 0.12, 2.3, z, (rr() - 0.5) * 0.1, 0.92); }
   }
   // basins, a bucket, stools
-  for (const [x, z, c] of [[-0.75, -2.6, M.red], [0.7, -6.4, M.blue], [-0.5, -10.8, M.red]]) { b.add(cyl(0.3, 0.22, 0.14, 14, true), c, x, 0.07, z); b.add(cyl(0.22, 0.22, 0.01, 14), c, x, 0.005, z); col.push([x - 0.32, z - 0.32, x + 0.32, z + 0.32]); }
+  for (const [x, z, c] of [[-0.75, -2.6, M.red], [0.7, -6.4, M.blue], [-0.5, -10.8, M.red], [0.6, -19.5, M.red], [-0.7, -27.2, M.blue], [0.4, -38, M.red]]) { b.add(cyl(0.3, 0.22, 0.14, 14, true), c, x, 0.07, z); b.add(cyl(0.22, 0.22, 0.01, 14), c, x, 0.005, z); col.push([x - 0.32, z - 0.32, x + 0.32, z + 0.32]); }
   b.add(cyl(0.16, 0.13, 0.32, 12, true), M.steel, 0.85, 0.16, -13.4); col.push([0.69, -13.56, 1.01, -13.24]);
   for (const [x, z] of [[-0.95, -4.1], [0.9, -9.3]]) { b.add(box(0.3, 0.03, 0.24), DM.wood, x, 0.26, z); for (const dx of [-0.12, 0.12]) b.add(box(0.03, 0.25, 0.2), DM.wood, x + dx, 0.125, z); col.push([x - 0.18, z - 0.15, x + 0.18, z + 0.15]); }
   // back wall: two small frosted windows up high, notices
@@ -554,9 +578,9 @@ function buildLaundry() {
   b.add(plane(0.84, 0.42), lam({ map: sloganTex('晚間　21:00　關燈', '衣物請勿隔夜晾放', '#7a1d16') }), -W + 0.012, 1.75, -1.6, Math.PI / 2);
   // ceiling tubes
   L3.roomTubes = [];
-  for (const z of LR_TUBES) { b.add(box(1.25, 0.05, 0.14), M.batten, 0, H - 0.04, z); const tm = new THREE.Mesh(cyl(0.02, 0.02, 1.15, 6), new THREE.MeshBasicMaterial({ color: 0xe8f6ee })); tm.position.set(0, H - 0.09, z); tm.rotation.z = Math.PI / 2; g.add(tm); L3.roomTubes.push(tm); }
+  for (const z of LR_TUBES) { b.add(box(1.25, 0.05, 0.14), M.batten, 0, H - 0.04, z); const tm = new THREE.Mesh(cyl(0.02, 0.02, 1.15, 6), new THREE.MeshBasicMaterial({ color: 0xe8f6ee })); tm.position.set(0, H - 0.09, z); tm.rotation.z = Math.PI / 2; g.add(tm); L3.roomTubes.push(tm); if (L3.roomTubes.length > 4) tm.material.color.setScalar(rr() < 0.55 ? 0.55 : 0.1); }
   for (const p of b.build()) { const m = new THREE.Mesh(p.geo, p.mat); g.add(m); }
-  L3.roomL = LR_TUBES.map(z => { const l = new THREE.PointLight(0xdcf2e6, 0, 7, 1.4); l.position.set(0, H - 0.35, z); g.add(l); return l; });
+  L3.roomL = LR_TUBES.slice(0, 4).map(z => { const l = new THREE.PointLight(0xdcf2e6, 0, 7, 1.4); l.position.set(0, H - 0.35, z); g.add(l); return l; });
   // portals: in the courtyard (in the doorway, going back behind the wall) and in the room (in the doorway, going out)
   const none = new THREE.MeshBasicMaterial({ visible: false }), pm = ZONE.pMat;
   L3.portalA = new THREE.Mesh(box(1.1, 2.12, 0.8), [pm, pm, pm, pm, none, pm]); L3.portalA.position.set(0, 1.065, -0.3); L3.portalA.visible = false; L3.doorG.add(L3.portalA);
@@ -613,10 +637,7 @@ function doorPhysics() {
 function enterRoom() {
   G.pos.add(L3_Q); L3.inRoom = true; L3.charging = false; L3.charge = 0;
   if (L3.holding) dropRoomBall();
-  if (!L3.saidRoom) {
-    L3.saidRoom = true; setObjective('洗衣間');
-    setTimeout(() => toast('第三關完成　·　洗衣間的玩法還在製作中，可以先四處看看', 5), 1200);
-  }
+  if (!L3.saidRoom) { L3.saidRoom = true; setObjective('洗衣間'); finishLevel3(1500); }   // a moment to see the corridor, then the end
 }
 // the ball you were holding falls from your hands onto the wet floor and rolls a little way in
 function dropRoomBall() {
