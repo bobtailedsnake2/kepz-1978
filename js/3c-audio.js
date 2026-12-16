@@ -181,8 +181,30 @@ function spatial(x, z) {
   const bright = Math.max(0.15, Math.min(1, 1.15 - d / 14)) * (front < -0.3 ? 0.65 : 1);
   return { vol, pan, bright, d };
 }
+function farVerb() {
+  if (S.farV) return S.farV;
+  const ctx = S.ctx, sr = ctx.sampleRate, len = Math.floor(sr * 3.4), ir = ctx.createBuffer(2, len, sr);
+  for (let c = 0; c < 2; c++) {
+    const d = ir.getChannelData(c);
+    for (let i = 0; i < len; i++) { const t = i / sr; d[i] = t < 0.06 ? 0 : (Math.random() * 2 - 1) * Math.exp(-(t - 0.06) / 0.75) * 0.5; }
+    for (const [t, a] of [[0.19, 0.7], [0.34, 0.45], [0.52, 0.32], [0.81, 0.2]]) { const i = Math.floor((t + c * 0.013) * sr); for (let k = 0; k < 90; k++) d[i + k] += (Math.random() * 2 - 1) * a * Math.exp(-k / 25); }   // slaps off far walls
+  }
+  const cv = ctx.createConvolver(); cv.buffer = ir;
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1300;
+  const wet = ctx.createGain(); wet.gain.value = 1.1;
+  lp.connect(cv).connect(wet).connect(S.master);
+  return (S.farV = lp);
+}
+// a sound a long way off: thin, muffled direct sound, and most of it arriving as echo
+function farDest(sp, wet = 1) {
+  const ctx = S.ctx, lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 650;
+  const dry = ctx.createGain(); dry.gain.value = 0.35; lp.connect(dry).connect(outNode(sp.pan || 0.0001));
+  const send = ctx.createGain(); send.gain.value = wet; lp.connect(send).connect(farVerb());
+  return lp;
+}
 function spatialDest(sp) {
   const ctx = S.ctx;
+  if (sp.far) return farDest(sp, sp.far);
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700 + 9000 * sp.bright * sp.bright;
   lp.connect(outNode(sp.pan || 0.0001));
   return lp;

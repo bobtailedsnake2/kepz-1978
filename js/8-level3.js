@@ -139,15 +139,15 @@ function applyStage3(n, silent) {
   } else if (n === 4) {   // someone scores on the other basket behind you: the net, the ball bouncing away. Nobody there.
     if (silent) return;
     const me = meLocal(), H = HOOPS3.slice().sort((a, b) => Math.hypot(b.c.x - me.x, b.c.z - me.z) - Math.hypot(a.c.x - me.x, a.c.z - me.z))[0];
-    at3(1.4, () => { const sp = courtW(H.c.x, H.c.z); sp.vol = Math.max(sp.vol, 0.3); playSwish(sp, false); });
-    [0.75, 1.25, 1.66, 2.0, 2.28, 2.5].forEach((t, i) => at3(1.4 + t, () => { const sp = courtW(H.c.x - H.sd * (0.6 + i * 0.5), 0.3 * i); sp.vol = Math.max(sp.vol, 0.22) * Math.pow(0.8, i); playBounce(sp, 'floor'); }));
+    at3(1.4, () => { const sp = courtW(H.c.x, H.c.z); sp.vol = Math.max(sp.vol, 0.34); sp.far = 0.6; playSwish(sp, false); });
+    [0.75, 1.25, 1.66, 2.0, 2.28, 2.5].forEach((t, i) => at3(1.4 + t, () => { const sp = courtW(H.c.x - H.sd * (0.6 + i * 0.5), 0.3 * i); sp.vol = Math.max(sp.vol, 0.3) * Math.pow(0.8, i); sp.far = 0.6; playBounce(sp, 'floor'); }));
   } else if (n === 5) {   // the dorm is gone; the courtyard goes on forever
     ZONE.facadeG.visible = false; ZONE.lowG.visible = false; ZONE.door.visible = false; L3.inf.visible = true; L3.endless = true; L3.lampDead = [false, false, false, false];
   } else if (n === 6) {   // a long way off, on one of the other courts, someone dribbles, then shoots
     if (silent) return;
     const me = meLocal(), a = Math.random() * Math.PI * 2, fx = me.x + Math.cos(a) * 26, fz = me.z + Math.sin(a) * 26;
-    for (let i = 0; i < 9; i++) at3(1 + i * 0.52, () => { const sp = courtW(fx, fz); sp.vol = 0.2; sp.bright = 0.25; playBounce(sp, 'floor'); });
-    at3(1 + 9 * 0.52 + 1.3, () => { const sp = courtW(fx, fz); sp.vol = 0.2; sp.bright = 0.3; playSwish(sp, true); });
+    for (let i = 0; i < 9; i++) at3(1 + i * 0.52, () => { const sp = courtW(fx, fz); sp.vol = 0.42; sp.far = 1; playBounce(sp, 'floor'); });
+    at3(1 + 9 * 0.52 + 1.3, () => { const sp = courtW(fx, fz); sp.vol = 0.4; sp.far = 1; playSwish(sp, true); });
   } else if (n === 7) {   // the far courts go dark, ring by ring
     for (const r of [2, 1]) at3(silent ? 0 : (r === 2 ? 0.6 : 2.4), () => { L3.inf.children.forEach(c => { if (c.userData.ring === r) c.visible = false; }); if (!silent) farClunk(r === 2 ? 0.1 : 0.18); });
   } else if (n === 8) {   // then this court: every floodlight but the one nearest you
@@ -178,7 +178,8 @@ function updateL3(dt) {
   camera.position.set(G.pos.x, ZONE.camY - dip + Math.sin(G.bob) * 0.03 * CFG.bob, G.pos.z);
   camera.rotation.set(G.pitch, G.yaw, 0); camera.updateMatrixWorld();
   lowState(dt, L);
-  if (L3.endless) { WS.low.near = 9; WS.low.far = 42; WS.low.amb = 0.08; }
+  if (L3.inRoom) { WS.low.near = 1.5; WS.low.far = 15; WS.low.amb = 0.025; }
+  else if (L3.endless) { WS.low.near = 9; WS.low.far = 42; WS.low.amb = 0.08; }
   // floodlights (and a short blink when the door arrives)
   if (L3.blink > 0) L3.blink -= dt;
   ZONE.lamps.forEach((lp, i) => {
@@ -218,8 +219,10 @@ function updateL3(dt) {
     if (!_frus.containsPoint(_l3v.copy(ZONE.courtG.position).add(new THREE.Vector3(0.5, 0.1, 0.2)))) { L3.pendLeft = false; L3.left.visible = true; ZONE.shoes.forEach(pr => pr.forEach(s => s.visible = true)); }
   }
   if (L3.room && L3.room.visible) {
-    L3.roomL.forEach((l, i) => { const f = i === 1 && Math.random() < 0.05 ? 0.2 : 1; l.intensity = 1.5 * f; L3.roomTubes[i].material.color.setScalar(f < 1 ? 0.3 : 1); });
-    if (L3.inRoom) { L3.dripT -= dt; if (L3.dripT <= 0) { L3.dripT = 1.5 + Math.random() * 4; const sd = Math.random() < 0.5 ? -1 : 1; fromDoorLocal(sd * (LR.w - 0.35), -1.8 - Math.random() * 6, _l3f); sfx2.drip(spatial(_l3f.x, _l3f.z)); } }
+    if (Math.random() < 0.02) L3.stut = 0.05 + Math.random() * 0.5;   // the stuttering tube: off for a moment, now and then
+    if (L3.stut > 0) L3.stut -= dt;
+    L3.roomL.forEach((l, i) => { const base = LR_TUBE_I[i], f = i === 1 && (L3.stut > 0 || Math.random() < 0.04) ? 0.08 : 1; l.intensity = base * f; L3.roomTubes[i].material.color.setScalar(base === 0 ? 0.12 : f < 1 ? 0.25 : 0.35 + base * 0.9); });
+    if (L3.inRoom) { L3.dripT -= dt; if (L3.dripT <= 0) { L3.dripT = 1.5 + Math.random() * 4; const sd = Math.random() < 0.5 ? -1 : 1; fromDoorLocal(sd * (LR.w - 0.35), -1.8 - Math.random() * 12, _l3f); sfx2.drip(spatial(_l3f.x, _l3f.z)); } }
   }
   // what you are looking at
   let lab = null; L3.cur = null;
@@ -492,7 +495,7 @@ function scheduleMusic3() {
 
 /* ---------- 洗衣間: a laundry room behind the door. It is built far away (L3_Q) and seen through the doorway; stepping through moves you there. ---------- */
 const L3_Q = new THREE.Vector3(400, 0, 0);
-const LR = { w: 3.0, d: 9.0, h: 3.0 };
+const LR = { w: 1.85, d: 16.0, h: 2.8 };   // narrow and long: 3.7 m across, 16 m deep
 function laundryTex() {
   return {
     tile: makeTex(64, 64, (g) => { g.fillStyle = '#9fb9a8'; g.fillRect(0, 0, 64, 64); for (let y = 0; y < 64; y += 8) for (let x = 0; x < 64; x += 8) { g.fillStyle = `rgba(255,255,255,${0.05 + Math.random() * 0.08})`; g.fillRect(x + 1, y + 1, 6, 6); } g.fillStyle = 'rgba(60,70,62,.55)'; for (let i = 0; i < 64; i += 8) { g.fillRect(i, 0, 1, 64); g.fillRect(0, i, 64, 1); } blots(g, 64, 64, 3, 'rgba(70,60,40,.18)', 4, 14); }),
@@ -501,6 +504,8 @@ function laundryTex() {
     grate: makeTex(32, 8, (g) => { g.fillStyle = '#1a1c1b'; g.fillRect(0, 0, 32, 8); g.fillStyle = '#5b5e5a'; for (let x = 0; x < 32; x += 3) g.fillRect(x, 1, 1, 6); }),
   };
 }
+// ceiling tubes down the room: [z, brightness]. the second one stutters, the third is dead, the far one barely glows
+const LR_TUBES = [-2.4, -6.4, -10.4, -14.4], LR_TUBE_I = [0.7, 0.5, 0, 0.22];
 function buildLaundry() {
   const T = laundryTex(), b = new Builder(), W = LR.w, D = LR.d, H = LR.h;
   const tile = lam({ map: T.tile }), wet = lam({ map: T.wet }), rib = lam({ map: T.rib }), grate = lam({ map: T.grate }), conc = lam({ color: 0x8b8d87 });
@@ -534,23 +539,24 @@ function buildLaundry() {
   }
   // clotheslines across the room: work uniforms, towels
   const rr = rng(2103);
-  for (const z of [-3.4, -6.2]) {
-    b.add(cyl(0.004, 0.004, W * 2, 3), M.metalDark, 0, 2.42, z, 0, 0, Math.PI / 2);
-    for (let i = 0; i < 6; i++) { const k = i % 3 === 1 ? 'towel' : 'blouse'; hangGarment(b, k, k === 'blouse' ? (rr() < 0.7 ? 9 : 10) : (rr() * 7) | 0, -2.2 + i * 0.85 + (rr() - 0.5) * 0.15, 2.42, z, (rr() - 0.5) * 0.1, 0.92); }
+  for (const z of [-3.2, -5.9, -8.8, -11.6, -14.2]) {
+    b.add(cyl(0.004, 0.004, W * 2, 3), M.metalDark, 0, 2.3, z, 0, 0, Math.PI / 2);
+    const n = Math.floor((W * 2 - 0.5) / 0.72);
+    for (let i = 0; i < n; i++) { if (rr() < 0.2) continue; const k = i % 3 === 1 ? 'towel' : 'blouse'; hangGarment(b, k, k === 'blouse' ? (rr() < 0.7 ? 9 : 10) : (rr() * 7) | 0, -W + 0.5 + i * 0.72 + (rr() - 0.5) * 0.12, 2.3, z, (rr() - 0.5) * 0.1, 0.92); }
   }
   // basins, a bucket, stools
-  for (const [x, z, c] of [[-1.2, -2.4, M.red], [1.0, -4.6, M.blue], [-0.6, -7.2, M.red]]) { b.add(cyl(0.3, 0.22, 0.14, 14, true), c, x, 0.07, z); b.add(cyl(0.22, 0.22, 0.01, 14), c, x, 0.005, z); col.push([x - 0.32, z - 0.32, x + 0.32, z + 0.32]); }
-  b.add(cyl(0.16, 0.13, 0.32, 12, true), M.steel, 1.6, 0.16, -7.6); col.push([1.44, -7.76, 1.76, -7.44]);
-  for (const [x, z] of [[-1.7, -2.9], [1.6, -5.2]]) { b.add(box(0.3, 0.03, 0.24), DM.wood, x, 0.26, z); for (const dx of [-0.12, 0.12]) b.add(box(0.03, 0.25, 0.2), DM.wood, x + dx, 0.125, z); col.push([x - 0.18, z - 0.15, x + 0.18, z + 0.15]); }
+  for (const [x, z, c] of [[-0.75, -2.6, M.red], [0.7, -6.4, M.blue], [-0.5, -10.8, M.red]]) { b.add(cyl(0.3, 0.22, 0.14, 14, true), c, x, 0.07, z); b.add(cyl(0.22, 0.22, 0.01, 14), c, x, 0.005, z); col.push([x - 0.32, z - 0.32, x + 0.32, z + 0.32]); }
+  b.add(cyl(0.16, 0.13, 0.32, 12, true), M.steel, 0.85, 0.16, -13.4); col.push([0.69, -13.56, 1.01, -13.24]);
+  for (const [x, z] of [[-0.95, -4.1], [0.9, -9.3]]) { b.add(box(0.3, 0.03, 0.24), DM.wood, x, 0.26, z); for (const dx of [-0.12, 0.12]) b.add(box(0.03, 0.25, 0.2), DM.wood, x + dx, 0.125, z); col.push([x - 0.18, z - 0.15, x + 0.18, z + 0.15]); }
   // back wall: two small frosted windows up high, notices
-  for (const x of [-1.4, 1.4]) { b.add(plane(0.9, 0.5), DM.frosted, x, 2.45, -D + 0.01); b.add(box(0.94, 0.04, 0.05), DM.doorFrame, x, 2.2, -D + 0.03); }
-  b.add(plane(0.84, 0.42), lam({ map: sloganTex('節約用水', '洗完請關水龍頭', '#1d3d8a') }), 0, 1.75, -D + 0.012, 0);
+  for (const x of [-0.95, 0.95]) { b.add(plane(0.6, 0.42), DM.frosted, x, 2.35, -D + 0.01); b.add(box(0.64, 0.04, 0.05), DM.doorFrame, x, 2.14, -D + 0.03); }
+  b.add(plane(0.84, 0.42), lam({ map: sloganTex('節約用水', '洗完請關水龍頭', '#1d3d8a') }), 0, 1.6, -D + 0.012, 0);
   b.add(plane(0.84, 0.42), lam({ map: sloganTex('晚間　21:00　關燈', '衣物請勿隔夜晾放', '#7a1d16') }), -W + 0.012, 1.75, -1.6, Math.PI / 2);
   // ceiling tubes
   L3.roomTubes = [];
-  for (const z of [-2.6, -6.6]) { b.add(box(1.25, 0.05, 0.14), M.batten, 0, H - 0.04, z); const tm = new THREE.Mesh(cyl(0.02, 0.02, 1.15, 6), new THREE.MeshBasicMaterial({ color: 0xe8f6ee })); tm.position.set(0, H - 0.09, z); tm.rotation.z = Math.PI / 2; g.add(tm); L3.roomTubes.push(tm); }
+  for (const z of LR_TUBES) { b.add(box(1.25, 0.05, 0.14), M.batten, 0, H - 0.04, z); const tm = new THREE.Mesh(cyl(0.02, 0.02, 1.15, 6), new THREE.MeshBasicMaterial({ color: 0xe8f6ee })); tm.position.set(0, H - 0.09, z); tm.rotation.z = Math.PI / 2; g.add(tm); L3.roomTubes.push(tm); }
   for (const p of b.build()) { const m = new THREE.Mesh(p.geo, p.mat); g.add(m); }
-  L3.roomL = [-2.6, -6.6].map(z => { const l = new THREE.PointLight(0xdcf2e6, 0, 8, 1.1); l.position.set(0, H - 0.35, z); g.add(l); return l; });
+  L3.roomL = LR_TUBES.map(z => { const l = new THREE.PointLight(0xdcf2e6, 0, 7, 1.4); l.position.set(0, H - 0.35, z); g.add(l); return l; });
   // portals: in the courtyard (in the doorway, going back behind the wall) and in the room (in the doorway, going out)
   const none = new THREE.MeshBasicMaterial({ visible: false }), pm = ZONE.pMat;
   L3.portalA = new THREE.Mesh(box(1.1, 2.12, 0.8), [pm, pm, pm, pm, none, pm]); L3.portalA.position.set(0, 1.065, -0.3); L3.portalA.visible = false; L3.doorG.add(L3.portalA);
@@ -660,4 +666,4 @@ function renderL3(cam) {
   }
   renderer.render(scene2, cam);
 }
-window.__kepz.l3 = { L3, start: (cp) => startLevel3(cp), pick: () => startPick(), throwIt: (c) => { L3.charge = c; throwBall(); }, iz: () => interactL3() };
+window.__kepz.l3 = { L3, start: (cp) => startLevel3(cp), pick: () => startPick(), throwIt: (c) => { L3.charge = c; throwBall(); }, iz: () => interactL3(), bounce: (sp, k) => playBounce(sp, k) };

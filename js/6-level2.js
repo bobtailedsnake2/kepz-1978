@@ -656,13 +656,13 @@ function playClaps(kind) {
   const g = ctx.createGain(), lp = ctx.createBiquadFilter(); lp.type = 'lowpass';
   g.gain.setValueAtTime(0.0001, now);
   if (kind === 'far') {
-    lp.frequency.value = 1700; g.gain.linearRampToValueAtTime(0.75, now + 0.9);
+    lp.frequency.value = 1700; g.gain.setValueCurveAtTime(new Float32Array(24).map((_, i) => 0.75 * Math.pow(Math.sin(i / 23 * Math.PI / 2), 2) + 0.0001), now, 0.9);
     const dl = ctx.createDelay(1); dl.delayTime.value = 0.31; const fb = ctx.createGain(); fb.gain.value = 0.42; const dlp = ctx.createBiquadFilter(); dlp.type = 'lowpass'; dlp.frequency.value = 1100;
     src.connect(lp).connect(g); g.connect(S.master); g.connect(dl); dl.connect(dlp).connect(fb).connect(dl); dlp.connect(S.master);
     src.start(now);
   } else {
-    lp.frequency.value = 9000; g.gain.linearRampToValueAtTime(0.95, now + 0.12);
-    const cut = now + 2.3; g.gain.setValueAtTime(0.95, cut); g.gain.linearRampToValueAtTime(0, cut + 0.012);   // as if every hand stopped at once
+    lp.frequency.value = 9000; g.gain.setValueCurveAtTime(new Float32Array(16).map((_, i) => 0.95 * Math.pow(Math.sin(i / 15 * Math.PI / 2), 2) + 0.0001), now, 0.3);   // swells in over 0.3 s
+    const cut = now + 2.6; g.gain.setValueAtTime(0.95, cut); g.gain.linearRampToValueAtTime(0, cut + 0.012);   // as if every hand stopped at once
     src.connect(lp).connect(g).connect(S.master); src.start(now, 0.6); src.stop(cut + 0.05);
   }
 }
