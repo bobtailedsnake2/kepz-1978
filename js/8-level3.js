@@ -115,6 +115,11 @@ function lampClunk(vol = 0.3) { if (S.ctx) { noiseHit({ type: 'lowpass', f: 300,
 const SHOTS3 = 10;   // the tenth time you bend down, another ball comes
 function at3(dt, fn) { L3.timers.push({ t: L3.t + dt, fn }); }
 function whenUnseen(pts, fn) { L3.pend.push({ pts, fn }); }   // court-local points that must all be out of view
+// the music thins out while something far away is happening, so you actually hear it
+function duckMusic3(sec) {
+  if (!L3.mus || L3.musStop) return;
+  setGain(L3.mus.bus, 0.25, 0.35); at3(sec, () => { if (!L3.musStop) setGain(L3.mus.bus, 1, 1.8); });
+}
 function farClunk(vol) { if (S.ctx) { noiseHit({ type: 'lowpass', f: 180, peak: vol, dec: 0.4 }); tone({ f: 48, peak: vol * 0.5, dec: 0.4 }); } }
 const _cw = new THREE.Vector3();
 function courtW(x, z) { return spatial(x + ZONE.courtG.position.x, z + ZONE.courtG.position.z); }
@@ -143,15 +148,17 @@ function applyStage3(n, silent) {
   } else if (n === 4) {   // someone scores on the other basket behind you: the net, the ball bouncing away. Nobody there.
     if (silent) return;
     const me = meLocal(), H = HOOPS3.slice().sort((a, b) => Math.hypot(b.c.x - me.x, b.c.z - me.z) - Math.hypot(a.c.x - me.x, a.c.z - me.z))[0];
-    at3(1.4, () => { const sp = courtW(H.c.x, H.c.z); sp.vol = Math.max(sp.vol, 0.34); sp.far = 0.6; playSwish(sp, false); });
-    [0.75, 1.25, 1.66, 2.0, 2.28, 2.5].forEach((t, i) => at3(1.4 + t, () => { const sp = courtW(H.c.x - H.sd * (0.6 + i * 0.5), 0.3 * i); sp.vol = Math.max(sp.vol, 0.3) * Math.pow(0.8, i); sp.far = 0.6; playBounce(sp, 'floor'); }));
+    duckMusic3(5.5);
+    at3(1.4, () => { const sp = courtW(H.c.x, H.c.z); sp.vol = Math.max(sp.vol, 0.7); sp.far = 0.6; playSwish(sp, false); });
+    [0.75, 1.25, 1.66, 2.0, 2.28, 2.5].forEach((t, i) => at3(1.4 + t, () => { const sp = courtW(H.c.x - H.sd * (0.6 + i * 0.5), 0.3 * i); sp.vol = Math.max(sp.vol, 0.75) * Math.pow(0.82, i); sp.far = 0.6; playBounce(sp, 'floor'); }));
   } else if (n === 5) {   // the dorm is gone; the courtyard goes on forever
     ZONE.facadeG.visible = false; ZONE.lowG.visible = false; ZONE.door.visible = false; L3.inf.visible = true; L3.endless = true; L3.lampDead = [false, false, false, false];
   } else if (n === 6) {   // a long way off, on one of the other courts, someone dribbles, then shoots
     if (silent) return;
     const me = meLocal(), a = Math.random() * Math.PI * 2, fx = me.x + Math.cos(a) * 26, fz = me.z + Math.sin(a) * 26;
-    for (let i = 0; i < 9; i++) at3(1 + i * 0.52, () => { const sp = courtW(fx, fz); sp.vol = 0.42; sp.far = 1; playBounce(sp, 'floor'); });
-    at3(1 + 9 * 0.52 + 1.3, () => { const sp = courtW(fx, fz); sp.vol = 0.4; sp.far = 1; playSwish(sp, true); });
+    duckMusic3(9.5);
+    for (let i = 0; i < 9; i++) at3(1 + i * 0.52, () => { const sp = courtW(fx, fz); sp.vol = 1; sp.far = 1; playBounce(sp, 'floor'); });
+    at3(1 + 9 * 0.52 + 1.3, () => { const sp = courtW(fx, fz); sp.vol = 1; sp.far = 1; playSwish(sp, true); });
   } else if (n === 7) {   // the far courts go dark, ring by ring
     for (const r of [2, 1]) at3(silent ? 0 : (r === 2 ? 0.6 : 2.4), () => { L3.inf.children.forEach(c => { if (c.userData.ring === r) c.visible = false; }); if (!silent) farClunk(r === 2 ? 0.1 : 0.18); });
   } else if (n === 8) {   // then this court: every floodlight but the one nearest you
@@ -692,4 +699,4 @@ function renderL3(cam) {
   }
   renderer.render(scene2, cam);
 }
-window.__kepz.l3 = { L3, start: (cp) => startLevel3(cp), pick: () => startPick(), throwIt: (c) => { L3.charge = c; throwBall(); }, iz: () => interactL3(), bounce: (sp, k) => playBounce(sp, k) };
+window.__kepz.l3 = { L3, start: (cp) => startLevel3(cp), pick: () => startPick(), throwIt: (c) => { L3.charge = c; throwBall(); }, iz: () => interactL3(), bounce: (sp, k) => playBounce(sp, k), stage: (n) => applyStage3(n) };

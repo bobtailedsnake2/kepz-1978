@@ -191,14 +191,14 @@ function farVerb() {
   }
   const cv = ctx.createConvolver(); cv.buffer = ir;
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1300;
-  const wet = ctx.createGain(); wet.gain.value = 1.1;
+  const wet = ctx.createGain(); wet.gain.value = 1.5;
   lp.connect(cv).connect(wet).connect(S.master);
   return (S.farV = lp);
 }
 // a sound a long way off: thin, muffled direct sound, and most of it arriving as echo
 function farDest(sp, wet = 1) {
-  const ctx = S.ctx, lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 650;
-  const dry = ctx.createGain(); dry.gain.value = 0.35; lp.connect(dry).connect(outNode(sp.pan || 0.0001));
+  const ctx = S.ctx, lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 800;
+  const dry = ctx.createGain(); dry.gain.value = 0.5; lp.connect(dry).connect(outNode(sp.pan || 0.0001));
   const send = ctx.createGain(); send.gain.value = wet; lp.connect(send).connect(farVerb());
   return lp;
 }
