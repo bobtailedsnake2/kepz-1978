@@ -160,7 +160,7 @@ const CHECKPOINTS = [
   ['l2-stairs', '第二關　宿舍｜拿到籃球之後'],
   ['l2-court', '第二關　宿舍｜中庭球場'],
   ['l3', '第三關　運動時間｜中庭球場'],
-  ['l3-late', '第三關　運動時間｜第四次撿球前'],
+  ['l3-late', '第三關　運動時間｜最後一次撿球前'],
 ];
 const levelSel = $('levelSel');
 levelSel.innerHTML = CHECKPOINTS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');

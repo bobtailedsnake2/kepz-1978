@@ -19,14 +19,15 @@ function buildL3Extras() {
   // a big invisible target so the ball is easy to look at
   L3.ballHit = new THREE.Mesh(new THREE.SphereGeometry(0.38, 8, 6), M.hit); L3.ballHit.userData = { type: 'ball' }; sc.add(L3.ballHit);
   L3.ball2Hit = new THREE.Mesh(new THREE.SphereGeometry(0.38, 8, 6), M.hit); L3.ball2Hit.userData = { type: 'ball2' }; sc.add(L3.ball2Hit);
-  L3.held2 = L2.heldBall.clone(); L3.held2.visible = false; camera.add(L3.held2);
   // three lit windows in a row on the north block, 2F — count them and you know whose rooms they are
   L3.curtain = ZONE.winMats[1];
   L3.three = [0.8, -2.4, -5.6].map(t => { const m = new THREE.Mesh(plane(1.3, 1.25), new THREE.MeshBasicMaterial({ map: ZONE.winMats[0].map, color: 0xd8e4dc })); m.position.set(t, CT.fh + 1.75, CT.hd - 0.07); m.rotation.y = Math.PI; m.visible = false; m.material.polygonOffset = true; m.material.polygonOffsetFactor = -2; m.material.polygonOffsetUnits = -8; ZONE.facadeG.add(m); return m; });
   // what they left at the bench: two pairs of shoes, two towels
   L3.left = new THREE.Group(); L3.left.visible = false; sc.add(L3.left);
   for (const [z, c] of [[0.02, 0xd9c7a2], [0.52, 0xe6e2d6]]) {
-    const tw = new THREE.Mesh(box(0.3, 0.05, 0.22), lam({ color: c })); tw.position.set(0.68, 0.025, z); tw.rotation.y = (z - 0.2) * 0.4; L3.left.add(tw);
+    // a folded towel: the same woven bands and fringe as the ones on the washing lines, folded in three
+    const tm = garmentMat('towel', c === 0xd9c7a2 ? 10 : 0, c === 0xd9c7a2 ? 1 : 0), tw = new THREE.Group(); tw.position.set(0.68, 0, z); tw.rotation.y = (z - 0.2) * 0.4; L3.left.add(tw);
+    for (let k = 0; k < 3; k++) { const f = new THREE.Mesh(box(0.3 - k * 0.006, 0.016, 0.22 - k * 0.004), tm); f.position.set(k * 0.004, 0.008 + k * 0.016, -k * 0.003); tw.add(f); }
     const bt = new THREE.Mesh(cyl(0.04, 0.04, 0.2, 10), M.steel); bt.position.set(0.95, 0.1, z + 0.05); L3.left.add(bt);
     const cap = new THREE.Mesh(cyl(0.025, 0.025, 0.03, 8), M.red); cap.position.set(0.95, 0.215, z + 0.05); L3.left.add(cap);
   }
@@ -39,13 +40,13 @@ function buildL3Extras() {
     if (ring === 1) { const c = ZONE.coreG.clone(); c.position.set(ox, 0, oz); L3.inf.add(c); }
     for (const [x, z] of ZONE.lampPos) {
       const hx = ox + x - Math.sign(x) * 0.25, hz = oz + z - Math.sign(z) * 0.1;
-      const sp = new THREE.Sprite(glow); sp.scale.set(3.2, 3.2, 1); sp.position.set(hx, 7.2, hz); L3.inf.add(sp);
-      if (ring === 1) { const h = new THREE.Mesh(box(0.5, 0.06, 0.3), headMat); h.position.set(hx, 7.2, hz); L3.inf.add(h); }
+      const sp = new THREE.Sprite(glow); sp.scale.set(3.2, 3.2, 1); sp.position.set(hx, 7.2, hz); sp.userData.ring = ring; L3.inf.add(sp);
+      if (ring === 1) { const h = new THREE.Mesh(box(0.5, 0.06, 0.3), headMat); h.position.set(hx, 7.2, hz); h.userData.ring = ring; L3.inf.add(h); }
     }
   }
   // ground beyond the copies (so the far lights stand over something)
   { const g = new THREE.Mesh(plane(CT.hw * 10, CT.hd * 10, 4), ZONE.concrete); g.rotation.x = -Math.PI / 2; g.position.y = -0.03; L3.inf.add(g); }
-  addFlat(COURT_O.x - CT.hw * 5, COURT_O.x + CT.hw * 5, COURT_O.z - CT.hd * 5, COURT_O.z + CT.hd * 5, COURT_O.y, { need: () => L3.on && L3.stage >= 3 });
+  addFlat(COURT_O.x - CT.hw * 5, COURT_O.x + CT.hw * 5, COURT_O.z - CT.hd * 5, COURT_O.z + CT.hd * 5, COURT_O.y, { need: () => L3.on && L3.endless });
   // the second ball
   L3.ball2 = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 12, 8), DM.ball); L3.ball2.visible = false; sc.add(L3.ball2);
   // the door: a wall standing on its own in the open, a green steel door, 洗衣間
@@ -82,17 +83,19 @@ function startLevel3(cp) {
   LEVEL = 2; G.ended = false; G.busy = false; G.seated = false; L2.ended = false; L2.t = L2.t || 0;
   scene2.add(camera); if (tray.parent === camera) camera.remove(tray);
   ui.eat.style.display = 'none'; ui.clock.textContent = '20:30';
-  initL2Audio(); setGain(S.hum, 0.45, 0.6); setGain(S.crowd, 0, 0.1); if (L2.audio) { setGain(L2.audio.radio, 0, 0.1); setGain(L2.audio.bus, 0, 0.1); }
+  initL2Audio(); setGain(S.hum, 0.62, 0.6); setGain(S.crowd, 0, 0.1); if (L2.audio) { setGain(L2.audio.radio, 0, 0.1); setGain(L2.audio.bus, 0, 0.1); }   // the fluorescent hum, all level long
   initL3Music();
   L2.lockerOpen = false; L2.holding = false; L2.heldBall.visible = false; L2.note = null;
   ZONE.doorOpen = true; ZONE.doorT = 1; ZONE.door.rotation.y = -1.75; ZONE.lampK = 1; ZONE.placed = true; ZONE.flash = false; ZONE.saidCourt = ZONE.said1F = ZONE.saidDown = true;
   for (let i = 0; i < 5; i++) { ZONE.lampOn[i] = false; ZONE.bulbs[i].material.color.setHex(0x22302c); }
   ZONE.winDark.color.setHex(0x10181a); ZONE.winMats.forEach(m => m.color.setHex(0x9aa6a0));
   if (L3.room) { L3.room.visible = false; } 
-  if (L3.held2) L3.held2.visible = false;
-  Object.assign(L3, { got2: false, inRoom: false, saidRoom: false, pendLeft: false, doorOpen: false, doorT0: null, dripT: 2, on: true, stage: 0, shots: 0, makes: 0, picks: 0, holding: false, charge: 0, charging: false, pick: null, roll: null, doorUp: false, doorT: 0, ended: false, blink: 0, t: 0, lampDead: [false, false, true, false], flying: false, said: '' });
+  if (L3.rball) L3.rball.visible = false;
+  if (L3.held1) { L3.held1.removeFromParent(); L3.held1 = null; }
+  Object.assign(L3, { endless: false, timers: [], pend: [], shotEv: 0, rball: null, got2: false, inRoom: false, saidRoom: false, pendLeft: false, doorOpen: false, doorT0: null, dripT: 2, on: true, stage: 0, shots: 0, makes: 0, picks: 0, holding: false, charge: 0, charging: false, pick: null, roll: null, doorUp: false, doorT: 0, ended: false, blink: 0, t: 0, lampDead: [false, false, true, false], flying: false, said: '' });
   L3.v = new THREE.Vector3(); L3.ball = ZONE.placedBall; L3.ball.visible = true; L3.ball.position.set(-0.25, BALL_R, 0);
-  ZONE.shoes.forEach((pr, i) => pr.forEach(s => s.visible = i === 0));   // only one pair is still there
+  ZONE.shoes.forEach((pr, i) => pr.forEach(s => { s.userData.p0 = s.userData.p0 || s.position.clone(); s.position.copy(s.userData.p0); s.visible = i === 0; }));   // only one pair is still there
+  L3.left.position.set(0, 0, 0); L3.inf.children.forEach(c => c.visible = true); ZONE.door.visible = true;
   L3.three.forEach(m => { m.visible = false; m.material.map = ZONE.winMats[0].map; });
   L3.left.visible = false; L3.inf.visible = false; ZONE.facadeG.visible = true; ZONE.lowG.visible = true; ZONE.door.visible = true; L3.ball2.visible = false; L3.doorG.visible = false; L3.leaf.rotation.y = 0;
   L2.zone = 'court';
@@ -100,8 +103,8 @@ function startLevel3(cp) {
   G.pos.set(O.x - 2.1, 0, O.z + 1.3); G.y = COURT_O.y; ZONE.camY = G.y + EYE; G.vx = G.vz = 0;
   G.yaw = Math.atan2(-(-0.25 + 2.1), -(0 - 1.3)); G.pitch = -0.56;
   setObjective('撿起籃球<small>她們說好要一起來打球</small>');
-  if (cp === 'l3-late') {   // testing: straight to the fourth pick-up
-    L3.shots = 3; L3.picks = 3; for (let s = 1; s <= 3; s++) applyStage3(s, true);
+  if (cp === 'l3-late') {   // testing: straight to the last pick-up
+    L3.shots = 9; L3.picks = 9; for (let s = 1; s <= 9; s++) applyStage3(s, true); L3.pend.forEach(p => p.fn()); L3.pend = []; L3.timers.forEach(t => t.fn()); L3.timers = [];
     L3.ball.position.set(0.8, BALL_R, 1.0); setObjective('去撿球');
   }
   setTimeout(() => toast(MOBILE ? '看著球按「互動」撿起來　·　按住「投籃」蓄力，放開投出' : 'E 撿球　·　按住滑鼠左鍵（或空白鍵）蓄力，放開投籃', 5), 900);
@@ -109,6 +112,18 @@ function startLevel3(cp) {
 
 /* ---------- what changes each time you bend down ---------- */
 function lampClunk(vol = 0.3) { if (S.ctx) { noiseHit({ type: 'lowpass', f: 300, peak: vol, dec: 0.22 }); tone({ f: 60, peak: vol * 0.6, dec: 0.25 }); } }
+const SHOTS3 = 10;   // the tenth time you bend down, another ball comes
+function at3(dt, fn) { L3.timers.push({ t: L3.t + dt, fn }); }
+function whenUnseen(pts, fn) { L3.pend.push({ pts, fn }); }   // court-local points that must all be out of view
+function farClunk(vol) { if (S.ctx) { noiseHit({ type: 'lowpass', f: 180, peak: vol, dec: 0.4 }); tone({ f: 48, peak: vol * 0.5, dec: 0.4 }); } }
+const _cw = new THREE.Vector3();
+function courtW(x, z) { return spatial(x + ZONE.courtG.position.x, z + ZONE.courtG.position.z); }
+function meLocal() { const me = toLocal(G.pos); return { x: me.x - COURT_O.x, z: me.z - COURT_O.z }; }
+// after these shots, whatever the ball does first (goes in, or hits the floor)
+function onShotLanded(n) {
+  if (n === 3) playClaps('far');
+  if (n === 6) playClaps('near');
+}
 function applyStage3(n, silent) {
   L3.stage = n;
   if (n === 1) {          // a floodlight dies; every lit window goes dark except three in a row — yours
@@ -117,8 +132,36 @@ function applyStage3(n, silent) {
   } else if (n === 2) {   // they were here: their shoes are back next to yours, towels and water bottles beside them; curtains drawn
     L3.pendLeft = true;   // (shown the moment the centre circle is out of view)
     L3.three.forEach((m, i) => { m.material.map = ZONE.winMats[1 + i].map; m.material.needsUpdate = true; });
-  } else if (n === 3) {   // the dorm is gone; the courtyard goes on forever
-    ZONE.facadeG.visible = false; ZONE.lowG.visible = false; ZONE.door.visible = false; L3.inf.visible = true; L3.lampDead = [false, false, false, false];
+  } else if (n === 3) {   // the three windows go out one after another; the door you came in by is shut
+    L3.three.forEach((m, i) => at3(silent ? 0 : 0.8 + i * 1.1, () => { m.visible = false; if (!silent) farClunk(0.08); }));
+    const dw = ZONE.door.getWorldPosition(new THREE.Vector3()).sub(ZONE.courtG.position);
+    whenUnseen([dw], () => { ZONE.door.rotation.y = 0; });
+  } else if (n === 4) {   // someone scores on the other basket behind you: the net, the ball bouncing away. Nobody there.
+    if (silent) return;
+    const me = meLocal(), H = HOOPS3.slice().sort((a, b) => Math.hypot(b.c.x - me.x, b.c.z - me.z) - Math.hypot(a.c.x - me.x, a.c.z - me.z))[0];
+    at3(1.4, () => { const sp = courtW(H.c.x, H.c.z); sp.vol = Math.max(sp.vol, 0.3); playSwish(sp, false); });
+    [0.75, 1.25, 1.66, 2.0, 2.28, 2.5].forEach((t, i) => at3(1.4 + t, () => { const sp = courtW(H.c.x - H.sd * (0.6 + i * 0.5), 0.3 * i); sp.vol = Math.max(sp.vol, 0.22) * Math.pow(0.8, i); playBounce(sp, 'floor'); }));
+  } else if (n === 5) {   // the dorm is gone; the courtyard goes on forever
+    ZONE.facadeG.visible = false; ZONE.lowG.visible = false; ZONE.door.visible = false; L3.inf.visible = true; L3.endless = true; L3.lampDead = [false, false, false, false];
+  } else if (n === 6) {   // a long way off, on one of the other courts, someone dribbles, then shoots
+    if (silent) return;
+    const me = meLocal(), a = Math.random() * Math.PI * 2, fx = me.x + Math.cos(a) * 26, fz = me.z + Math.sin(a) * 26;
+    for (let i = 0; i < 9; i++) at3(1 + i * 0.52, () => { const sp = courtW(fx, fz); sp.vol = 0.2; sp.bright = 0.25; playBounce(sp, 'floor'); });
+    at3(1 + 9 * 0.52 + 1.3, () => { const sp = courtW(fx, fz); sp.vol = 0.2; sp.bright = 0.3; playSwish(sp, true); });
+  } else if (n === 7) {   // the far courts go dark, ring by ring
+    for (const r of [2, 1]) at3(silent ? 0 : (r === 2 ? 0.6 : 2.4), () => { L3.inf.children.forEach(c => { if (c.userData.ring === r) c.visible = false; }); if (!silent) farClunk(r === 2 ? 0.1 : 0.18); });
+  } else if (n === 8) {   // then this court: every floodlight but the one nearest you
+    const me = meLocal(); let keep = 0, best = 1e9;
+    ZONE.lampPos.forEach(([x, z], i) => { const d = Math.hypot(x - me.x, z - me.z); if (d < best) { best = d; keep = i; } });
+    let k = 0; ZONE.lampPos.forEach((_, i) => { if (i !== keep) at3(silent ? 0 : 0.4 + 0.9 * k++, () => { L3.lampDead[i] = true; if (!silent) lampClunk(0.25); }); });
+  } else if (n === 9) {   // their shoes and towels are right behind you now
+    const me = meLocal(), bx = Math.sin(G.yaw) * 1.25, bz = Math.cos(G.yaw) * 1.25;
+    const to = new THREE.Vector3(me.x + bx, 0, me.z + bz), from = new THREE.Vector3(0.45, 0.1, 0);
+    whenUnseen([from, to.clone().setY(0.1)], () => {
+      const d = to.clone().sub(from); d.y = 0;
+      ZONE.shoes.forEach(pr => pr.forEach(s => { s.position.copy(s.userData.p0).add(d); s.visible = true; }));
+      L3.left.position.copy(d); L3.left.visible = true; L3.pendLeft = false;
+    });
   }
 }
 
@@ -135,7 +178,7 @@ function updateL3(dt) {
   camera.position.set(G.pos.x, ZONE.camY - dip + Math.sin(G.bob) * 0.03 * CFG.bob, G.pos.z);
   camera.rotation.set(G.pitch, G.yaw, 0); camera.updateMatrixWorld();
   lowState(dt, L);
-  if (L3.stage >= 3) { WS.low.near = 9; WS.low.far = 42; WS.low.amb = 0.08; }
+  if (L3.endless) { WS.low.near = 9; WS.low.far = 42; WS.low.amb = 0.08; }
   // floodlights (and a short blink when the door arrives)
   if (L3.blink > 0) L3.blink -= dt;
   ZONE.lamps.forEach((lp, i) => {
@@ -145,6 +188,7 @@ function updateL3(dt) {
   // the ball(s)
   ballStep(dt);
   if (L3.roll) rollStep(dt);
+  roomBallStep(dt);
   // holding: charge while the button is down, throw on release
   if (L3.holding && !L3.pick && !L3.ended) {
     if (L3.inRoom || L3.got2) { L3.charging = false; L3.charge = 0; }   // hands full, or indoors: no shooting
@@ -162,6 +206,13 @@ function updateL3(dt) {
     const t = L3.doorT0 != null && S.ctx ? S.ctx.currentTime - L3.doorT0 : (L3.doorTT = (L3.doorTT || 0) + dt);
     const a = -doorAngle(t) * (1.5 / 1.86); L3.leaf.rotation.y = a; L3.doorT = Math.min(1, a / 1.5);
   }
+  for (let i = L3.timers.length - 1; i >= 0; i--) if (L3.t >= L3.timers[i].t) { const f = L3.timers[i].fn; L3.timers.splice(i, 1); f(); }
+  if (L3.pend.length) {
+    _frus.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (let i = L3.pend.length - 1; i >= 0; i--) {
+      const P = L3.pend[i]; if (P.pts.every(q => !_frus.containsPoint(_l3v.copy(ZONE.courtG.position).add(q)))) { L3.pend.splice(i, 1); P.fn(); }
+    }
+  }
   if (L3.pendLeft) {   // their things appear the moment the centre circle is out of view
     _frus.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     if (!_frus.containsPoint(_l3v.copy(ZONE.courtG.position).add(new THREE.Vector3(0.5, 0.1, 0.2)))) { L3.pendLeft = false; L3.left.visible = true; ZONE.shoes.forEach(pr => pr.forEach(s => s.visible = true)); }
@@ -174,7 +225,7 @@ function updateL3(dt) {
   let lab = null; L3.cur = null;
   if (!G.busy && !L3.pick && !L3.ended) {
     const hits = [];
-    if (!L3.holding && !L3.flying && L3.v.length() < 1.4) { L3.ballHit.position.copy(L3.ball.position); L3.ballHit.updateMatrixWorld(); hits.push(L3.ballHit); }
+    if (!L3.holding && !L3.got2 && !L3.flying && L3.v.length() < 1.4) { L3.ballHit.position.copy(L3.ball.position); L3.ballHit.updateMatrixWorld(); hits.push(L3.ballHit); }
     if (L3.roll && L3.roll.done && !L3.got2) { L3.ball2Hit.position.copy(L3.ball2.position); L3.ball2Hit.updateMatrixWorld(); hits.push(L3.ball2Hit); }
     if (L3.doorUp && !L3.doorOpen) { L3.doorHit.updateMatrixWorld(); hits.push(L3.doorHit); }
     if (hits.length) {
@@ -212,22 +263,28 @@ function pickAnim(dt) {
   G.pitch = u < 0.5 ? lerp(P.p0, -1.1, ease(u / 0.5)) : lerp(-1.1, -0.1, ease((u - 0.5) / 0.5));
   if (u >= 0.5 && !P.swapped) {   // hands on the ball, eyes on the ground: this is when the world changes
     P.swapped = true;
-    if (P.which === 2) {   // the second ball: now a ball in each hand
-      L3.ball2.visible = false; L3.got2 = true; L3.held2.visible = true; sfx2.bounce({ vol: 0.12, pan: 0, bright: 0.4 });
+    if (P.which === 2) {   // the second ball: you take it, and let the first one go
+      L3.ball2.visible = false; L3.got2 = true; dropBall1();
     } else {
     L3.ball.visible = false; L3.holding = true; L2.heldBall.visible = true; L3.v.set(0, 0, 0);
     sfx2.bounce({ vol: 0.12, pan: 0, bright: 0.4 });
-    if (L3.shots > 0) { L3.picks++; if (L3.picks <= 3) applyStage3(L3.picks); }
+    if (L3.shots > 0) { L3.picks++; if (L3.picks < SHOTS3) applyStage3(L3.picks); }
     }
   }
   if (P.t >= 1) {
     L3.pick = null;
     if (P.which === 2) setObjective('……');
-    else if (L3.picks >= 4 && !L3.roll) startRollIn();
-    else setObjective(L3.picks >= 4 ? '……' : '投籃<small>等她們來</small>');
+    else if (L3.picks >= SHOTS3 && !L3.roll) startRollIn();
+    else setObjective(L3.picks >= SHOTS3 ? '……' : '投籃<small>等她們來</small>');
   }
 }
 
+// the first ball slips out of your hands, bounces at your feet and rolls off
+function dropBall1() {
+  const cp = camLocal(_l3v); _l3f.set(-Math.sin(G.yaw), 0, -Math.cos(G.yaw));
+  L3.ball.position.copy(cp).addScaledVector(_l3f, 0.3); L3.ball.position.x += _l3f.z * 0.15; L3.ball.position.z -= _l3f.x * 0.15; L3.ball.position.y -= 0.5;
+  L3.v.set(_l3f.x * 0.9 + _l3f.z * 0.35, -0.6, _l3f.z * 0.9 - _l3f.x * 0.35); L3.ball.visible = true; L3.flying = false; L3.shotEv = 0;
+}
 /* ---------- throwing ---------- */
 function throwBall() {
   const c = L3.charge; L3.charging = false; L3.charge = 0;
@@ -245,19 +302,20 @@ function throwBall() {
   L3.v.copy(_l3f).multiplyScalar(4.8 + c * 7.2);
   L3.ball.visible = true; L3.flying = true; L3.shots++;
   noiseHit({ type: 'bandpass', f: 700, peak: 0.05, dec: 0.08 });
-  if (L3.picks < 4) setObjective('去撿球');
+  if (L3.picks < SHOTS3) setObjective('去撿球');
+  L3.shotEv = L3.shots;
 }
 function ballStep(dt) {
   const p = L3.ball.position, v = L3.v;
   if (!L3.ball.visible || (v.lengthSq() < 1e-6 && p.y <= BALL_R + 1e-4)) return;
-  const n = 6, h = dt / n, lim = L3.stage >= 3 ? 5 : 1;
+  const n = 6, h = dt / n, lim = L3.endless ? 5 : 1;
   for (let s = 0; s < n; s++) {
     const py = p.y;
     v.y -= G3 * h; p.addScaledVector(v, h);
     // floor
     if (p.y < BALL_R) {
       p.y = BALL_R;
-      if (v.y < -0.9) { const sp = spatial(p.x + ZONE.courtG.position.x, p.z + ZONE.courtG.position.z); sp.vol = Math.min(1, sp.vol * (0.4 + Math.min(1, -v.y / 6))); playBounce(sp, 'floor'); v.y = -v.y * 0.64; v.x *= 0.8; v.z *= 0.8; }
+      if (v.y < -0.9) { if (L3.shotEv) { onShotLanded(L3.shotEv); L3.shotEv = 0; } const sp = spatial(p.x + ZONE.courtG.position.x, p.z + ZONE.courtG.position.z); sp.vol = Math.min(1, sp.vol * (0.4 + Math.min(1, -v.y / 6))); playBounce(sp, 'floor'); v.y = -v.y * 0.64; v.x *= 0.8; v.z *= 0.8; }
       else { v.y = 0; const k = Math.exp(-1.5 * h); v.x *= k; v.z *= k; L3.flying = false; }
     }
     for (const H of HOOPS3) {
@@ -270,7 +328,7 @@ function ballStep(dt) {
         if (vn < 0) { v.x -= 1.6 * vn * nx; v.y -= 1.6 * vn * ny; v.z -= 1.6 * vn * nz; const sp = spatial(p.x + ZONE.courtG.position.x, p.z + ZONE.courtG.position.z); sp.bright = 1; sp.vol *= Math.min(1, -vn / 4); playBounce(sp, 'rim'); L3.rimT = L3.t; }
       }
       // through the hoop, going down
-      if (py > H.c.y && p.y <= H.c.y && dh < 0.22) { L3.makes++; v.x *= 0.35; v.z *= 0.35; v.y *= 0.6; playSwish(spatial(H.c.x + ZONE.courtG.position.x, H.c.z + ZONE.courtG.position.z), L3.rimT > 0 && L3.t - L3.rimT < 0.6); }
+      if (py > H.c.y && p.y <= H.c.y && dh < 0.22) { L3.makes++; if (L3.shotEv) { onShotLanded(L3.shotEv); L3.shotEv = 0; } v.x *= 0.35; v.z *= 0.35; v.y *= 0.6; playSwish(spatial(H.c.x + ZONE.courtG.position.x, H.c.z + ZONE.courtG.position.z), L3.rimT > 0 && L3.t - L3.rimT < 0.6); }
       // backboard
       const bf = H.bx - H.sd * 0.03;
       if (Math.abs(p.z) < 0.9 + BALL_R && p.y > 2.875 - BALL_R && p.y < 3.925 + BALL_R && (p.x - bf) * H.sd > -BALL_R && (p.x - H.bx) * H.sd < 0.05) {
@@ -354,6 +412,7 @@ function rollStep(dt) {
 }
 function showDoor3() {
   L3.doorUp = true; L3.blink = 0.16; lampClunk(0.28);
+  stopMusic3();
   const me = toLocal(G.pos); me.x -= COURT_O.x; me.z -= COURT_O.z;
   const at = new THREE.Vector3(me.x, 0, me.z).addScaledVector(L3.roll.from, 5.2);
   L3.doorG.position.set(at.x, 0, at.z);
@@ -376,6 +435,11 @@ function finishLevel3() {
   }, 3300);
 }
 
+function stopMusic3() {   // cut, mid-note, echo and all
+  const M3 = L3.mus; L3.musStop = true; if (!M3 || !S.ctx) return;
+  const now = S.ctx.currentTime;
+  for (const g of [M3.bus.gain, M3.out.gain, M3.fb.gain]) { g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); g.linearRampToValueAtTime(0, now + 0.015); }
+}
 /* ---------- level 3 music: the dorm's song, slowed and detuned, coming from a loudspeaker somewhere across the courtyard ---------- */
 function initL3Music() {
   const ctx = S.ctx; if (!ctx || !L2.audio) return;
@@ -383,22 +447,23 @@ function initL3Music() {
     const M3 = L3.mus = {};
     M3.bus = ctx.createGain(); M3.bus.gain.value = 0;
     const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 260;
-    const lp = M3.lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2300;
-    const sh = ctx.createWaveShaper(); const cv = new Float32Array(512); for (let i = 0; i < 512; i++) { const x = i / 255.5 - 1; cv[i] = Math.tanh(x * 2.2) / Math.tanh(2.2); } sh.curve = cv;
+    const lp = M3.lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500;
     // echo off the dorm blocks
     const dl = M3.dl = ctx.createDelay(1.5); dl.delayTime.value = 0.37; const fb = M3.fb = ctx.createGain(); fb.gain.value = 0.38; const dlp = ctx.createBiquadFilter(); dlp.type = 'lowpass'; dlp.frequency.value = 1400;
     const out = M3.out = ctx.createGain(); out.gain.value = 0.55;
-    M3.bus.connect(hp).connect(sh).connect(lp).connect(out);
+    M3.bus.connect(hp).connect(lp).connect(out);
     lp.connect(dl); dl.connect(dlp).connect(fb).connect(dl); dlp.connect(out);
     out.connect(S.master);
     // tape wobble shared by every note
     M3.wob = 0;
   }
-  L3.mus.next = ctx.currentTime + 0.4; L3.mus.step = 0; L3.mus.cut = 0;
+  L3.mus.next = ctx.currentTime + 0.4; L3.mus.step = 0; L3.mus.cut = 0; L3.musStop = false;
+  for (const g of [L3.mus.out.gain, L3.mus.fb.gain]) g.cancelScheduledValues(ctx.currentTime);
+  L3.mus.out.gain.value = 0.5; L3.mus.fb.gain.value = 0.38;
   setGain(L3.mus.bus, 1, 1.5);
 }
 function scheduleMusic3() {
-  const ctx = S.ctx, M3 = L3.mus; if (!ctx || !M3 || !L2.audio) return;
+  const ctx = S.ctx, M3 = L3.mus; if (!ctx || !M3 || !L2.audio || L3.musStop) return;
   const eighth = 60 / 56 / 2;   // much slower than the dorm's 84
   while (M3.next < ctx.currentTime + 0.4) {
     const t = M3.next, st = M3.step, bar = Math.floor(st / 8) % SONG.length, pos = st % 8;
@@ -406,7 +471,7 @@ function scheduleMusic3() {
     // every few bars the loudspeaker cuts out for a moment
     if (pos === 0 && Math.random() < 0.18) M3.cut = 2 + ((Math.random() * 4) | 0);
     const audible = M3.cut <= 0; if (M3.cut > 0) M3.cut--;
-    const pattern = [1, 0, 0.6, 0, 0, 0.5, 0.8, 0];
+    const pattern = [0.55, 0, 0, 0, 0.3, 0, 0, 0];   // soft, sparse strums: only a pulse under the humming
     if (audible && pattern[pos]) {
       const s = ctx.createBufferSource(); s.buffer = L2.audio.strums[SONG[bar]]; s.playbackRate.value = wob * (1 + (Math.random() - 0.5) * 0.01);
       const g = ctx.createGain(); g.gain.value = pattern[pos] * 0.8; s.connect(g).connect(M3.bus); s.start(t);
@@ -421,8 +486,8 @@ function scheduleMusic3() {
     M3.next += eighth; M3.step++;
   }
   // further away once the dorm is gone
-  const far = L3.stage >= 3 || L3.inRoom;
-  M3.lp.frequency.setTargetAtTime(far ? 1100 : 2300, ctx.currentTime, 0.8); M3.fb.gain.setTargetAtTime(far ? 0.55 : 0.38, ctx.currentTime, 0.8); M3.out.gain.setTargetAtTime(far ? 0.4 : 0.55, ctx.currentTime, 0.8);
+  const far = L3.endless || L3.inRoom;
+  M3.lp.frequency.setTargetAtTime(far ? 900 : 1500, ctx.currentTime, 0.8); M3.fb.gain.setTargetAtTime(far ? 0.55 : 0.38, ctx.currentTime, 0.8); M3.out.gain.setTargetAtTime(far ? 0.38 : 0.5, ctx.currentTime, 0.8);
 }
 
 /* ---------- 洗衣間: a laundry room behind the door. It is built far away (L3_Q) and seen through the doorway; stepping through moves you there. ---------- */
@@ -505,8 +570,8 @@ function doorLocal(p, inRoom) {
   const dx = p.x - o.x, dz = p.z - o.z, c = Math.cos(th), s = Math.sin(th);
   return { x: dx * c - dz * s, z: dx * s + dz * c };
 }
-function fromDoorLocal(lx, lz, out) {
-  const o = L3.inRoom ? L3.room.position : _l3v.copy(ZONE.courtG.position).add(L3.doorG.position), th = L3.doorG.rotation.y, c = Math.cos(th), s = Math.sin(th);
+function fromDoorLocal(lx, lz, out, inRoom) {
+  const o = L3.inRoom || inRoom ? L3.room.position : _l3v.copy(ZONE.courtG.position).add(L3.doorG.position), th = L3.doorG.rotation.y, c = Math.cos(th), s = Math.sin(th);
   out.x = o.x + lx * c + lz * s; out.z = o.z - lx * s + lz * c;
 }
 function pushOutBoxes(lx, lz, boxes, r) {
@@ -541,10 +606,35 @@ function doorPhysics() {
 }
 function enterRoom() {
   G.pos.add(L3_Q); L3.inRoom = true; L3.charging = false; L3.charge = 0;
+  if (L3.holding) dropRoomBall();
   if (!L3.saidRoom) {
     L3.saidRoom = true; setObjective('洗衣間');
     setTimeout(() => toast('第三關完成　·　洗衣間的玩法還在製作中，可以先四處看看', 5), 1200);
   }
+}
+// the ball you were holding falls from your hands onto the wet floor and rolls a little way in
+function dropRoomBall() {
+  L3.holding = false; L2.heldBall.visible = false;
+  if (!L3.rball) { L3.rball = new THREE.Mesh(L3.ball2.geometry, DM.ball); scene2.add(L3.rball); }
+  _l3f.set(-Math.sin(G.yaw), 0, -Math.cos(G.yaw));
+  L3.rball.position.set(G.pos.x + _l3f.x * 0.35, G.y + EYE - 0.55, G.pos.z + _l3f.z * 0.35); L3.rball.visible = true;
+  L3.rv = new THREE.Vector3(_l3f.x * 0.8, -0.5, _l3f.z * 0.8); L3.rfloor = G.y;
+}
+function roomBallStep(dt) {
+  const B = L3.rball; if (!B || !B.visible) return;
+  const p = B.position, v = L3.rv, fl = L3.rfloor + BALL_R;
+  if (v.lengthSq() < 1e-6 && p.y <= fl + 1e-4) return;
+  v.y -= G3 * dt; p.addScaledVector(v, dt);
+  if (p.y < fl) {
+    p.y = fl;
+    if (v.y < -0.9) { const sp = spatial(p.x, p.z); sp.bright = 0.7; sp.vol = Math.min(1, sp.vol * (0.5 + Math.min(1, -v.y / 5))); playBounce(sp, 'floor'); v.y = -v.y * 0.55; v.x *= 0.8; v.z *= 0.8; }
+    else { v.y = 0; const k = Math.exp(-2.2 * dt); v.x *= k; v.z *= k; if (Math.hypot(v.x, v.z) < 0.05) v.set(0, 0, 0); }
+  }
+  // stay inside the room (door frame: x across, z negative going in)
+  const q = doorLocal(p, true), mx = LR.w - BALL_R - 0.05;
+  let ch = false; if (Math.abs(q.x) > mx) { q.x = Math.sign(q.x) * mx; ch = true; } if (q.z < -LR.d + BALL_R + 0.05) { q.z = -LR.d + BALL_R + 0.05; ch = true; }
+  if (ch) { const y = p.y; fromDoorLocal(q.x, q.z, p, true); p.y = y; v.x *= -0.4; v.z *= -0.4; }
+  B.rotation.x += v.z * dt / BALL_R; B.rotation.z -= v.x * dt / BALL_R;
 }
 function leaveRoom() { G.pos.sub(L3_Q); L3.inRoom = false; }
 const _clipL3 = new THREE.Plane();

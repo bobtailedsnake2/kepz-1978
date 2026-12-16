@@ -34,3 +34,4 @@
 - 鐵櫃開門聲：〈open the iron door〉— freesound_community，取自 Pixabay（Pixabay Content License）。`js/0-sounds.js` 內嵌剪輯過的版本。
 - 籃球彈地、打板、第二顆球彈進來：〈ball basketball drop〉— freesound_community，取自 Pixabay（Pixabay Content License）。
 - 進球刷網：〈basketball net swish sound〉— freesound_community，取自 Pixabay（Pixabay Content License）。
+- 空無一人的掌聲：〈claps〉— freesound_community，取自 Pixabay（Pixabay Content License）。

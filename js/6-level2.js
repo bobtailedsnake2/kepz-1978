@@ -569,9 +569,8 @@ const sfx2 = {
 /* ---------- start / checkpoints ---------- */
 // the ball in your hands: half of it showing at the bottom edge of the view
 function placeHeldBall(down = 0) {
-  const d = 0.55, fy = camera.fov * Math.PI / 360, y = -d * Math.tan(fy) + 0.01 - down, two = typeof L3 !== 'undefined' && L3.on && L3.got2;
-  L2.heldBall.position.set(two ? 0.2 : 0.03, y, -d);
-  if (two && L3.held2) L3.held2.position.set(-0.2, y, -d);
+  const d = 0.55, fy = camera.fov * Math.PI / 360;
+  L2.heldBall.position.set(0.03, -d * Math.tan(fy) + 0.01 - down, -d);
 }
 function startLevel2(cp) {
   buildLevel2();
@@ -629,6 +628,7 @@ function loadBallSounds() {
   const dec = (url) => fetch(url).then(r => r.arrayBuffer()).then(ab => S.ctx.decodeAudioData(ab));
   dec(SOUNDS.bounces).then(b => { S.bounceBuf = b; }).catch(() => { });
   dec(SOUNDS.swish).then(b => { S.swishBuf = b; }).catch(() => { });
+  dec(SOUNDS.claps).then(b => { S.clapBuf = b; }).catch(() => { });
   dec(SOUNDS.ballIn).then(b => {
     // find the first impact in the decoded clip (decoders may pad the start differently)
     const d = b.getChannelData(0), n = Math.min(d.length, Math.floor(b.sampleRate * 0.4)); let mx = 0; for (let i = 0; i < n; i++) mx = Math.max(mx, Math.abs(d[i]));
@@ -646,6 +646,25 @@ function playSwish(sp, rattled) {
   const src = S.ctx.createBufferSource(); src.buffer = S.swishBuf;
   const g = S.ctx.createGain(); g.gain.value = Math.min(1.2, 0.35 + sp.vol * 1.2);
   src.connect(g).connect(spatialDest(sp)); src.start(S.ctx.currentTime, c.s + skip, c.d - skip);
+}
+// a crowd clapping ('claps', freesound_community via Pixabay) — and nobody anywhere.
+// far: from the dark dorm windows, muffled, echoing between the blocks. near: all around you, dry, and it stops dead.
+function playClaps(kind) {
+  if (L3.log) L3.log.push([L3.t, 'claps-' + kind, 1]);
+  if (!S.ctx || !S.clapBuf) return;
+  const ctx = S.ctx, now = ctx.currentTime, src = ctx.createBufferSource(); src.buffer = S.clapBuf;
+  const g = ctx.createGain(), lp = ctx.createBiquadFilter(); lp.type = 'lowpass';
+  g.gain.setValueAtTime(0.0001, now);
+  if (kind === 'far') {
+    lp.frequency.value = 1700; g.gain.linearRampToValueAtTime(0.75, now + 0.9);
+    const dl = ctx.createDelay(1); dl.delayTime.value = 0.31; const fb = ctx.createGain(); fb.gain.value = 0.42; const dlp = ctx.createBiquadFilter(); dlp.type = 'lowpass'; dlp.frequency.value = 1100;
+    src.connect(lp).connect(g); g.connect(S.master); g.connect(dl); dl.connect(dlp).connect(fb).connect(dl); dlp.connect(S.master);
+    src.start(now);
+  } else {
+    lp.frequency.value = 9000; g.gain.linearRampToValueAtTime(0.95, now + 0.12);
+    const cut = now + 2.3; g.gain.setValueAtTime(0.95, cut); g.gain.linearRampToValueAtTime(0, cut + 0.012);   // as if every hand stopped at once
+    src.connect(lp).connect(g).connect(S.master); src.start(now, 0.6); src.stop(cut + 0.05);
+  }
 }
 function playBounce(sp, kind = 'floor') {
   if (L3.on && L3.log) L3.log.push([L3.t, kind, sp.vol]);
