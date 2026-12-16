@@ -687,7 +687,7 @@ function lockerSound() {
 function openLocker(silent) {
   if (L2.lockerOpen) return; L2.lockerOpen = true; L2.lockerT = silent ? 99 : 0; L2.lockerT0 = S.ctx ? S.ctx.currentTime : null;
   if (L2.audio) { setGain(L2.audio.bus, 0, 0.05); setGain(L2.audio.radio, 0, 0.15); }
-  if (!silent) { if (!lockerSound()) L2.lockerT0 = null; setTimeout(() => sayLine('（身後）嘰——　鐵櫃的門，自己開了。', 5.0), 300); }
+  if (!silent) { if (!lockerSound()) L2.lockerT0 = null; setTimeout(() => sayLine('（身後）嘰——　鐵櫃的門，自己開了。', 5.0), (DOOR_KEYS[DOOR_KEYS.length - 1][0] + 0.15) * 1000); }   // caption only once the door has swung all the way open and settled
   setObjective('往下走');
 }
 function takeBall(silent) {
