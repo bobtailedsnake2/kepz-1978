@@ -19,9 +19,9 @@ function buildL3Extras() {
   // a big invisible target so the ball is easy to look at
   L3.ballHit = new THREE.Mesh(new THREE.SphereGeometry(0.38, 8, 6), M.hit); L3.ballHit.userData = { type: 'ball' }; sc.add(L3.ballHit);
   L3.ball2Hit = new THREE.Mesh(new THREE.SphereGeometry(0.38, 8, 6), M.hit); L3.ball2Hit.userData = { type: 'ball2' }; sc.add(L3.ball2Hit);
-  // three lit windows in a row on the north block, 2F — count them and you know whose rooms they are
+  // three lit windows in a row, 2F, behind the basket you shoot at (placed at the first pick-up) — count them and you know whose rooms they are
   L3.curtain = ZONE.winMats[1];
-  L3.three = [0.8, -2.4, -5.6].map(t => { const m = new THREE.Mesh(plane(1.3, 1.25), new THREE.MeshBasicMaterial({ map: ZONE.winMats[0].map, color: 0xd8e4dc })); m.position.set(t, CT.fh + 1.75, CT.hd - 0.07); m.rotation.y = Math.PI; m.visible = false; m.material.polygonOffset = true; m.material.polygonOffsetFactor = -2; m.material.polygonOffsetUnits = -8; ZONE.facadeG.add(m); return m; });
+  L3.three = [-3.2, 0, 3.2].map(t => { const m = new THREE.Mesh(plane(1.3, 1.25), new THREE.MeshBasicMaterial({ map: ZONE.winMats[0].map, color: 0xd8e4dc })); m.userData.t = t; m.visible = false; m.material.polygonOffset = true; m.material.polygonOffsetFactor = -2; m.material.polygonOffsetUnits = -8; ZONE.facadeG.add(m); return m; });
   // what they left at the bench: two pairs of shoes, two towels
   L3.left = new THREE.Group(); L3.left.visible = false; sc.add(L3.left);
   for (const [z, c] of [[0.02, 0xd9c7a2], [0.52, 0xe6e2d6]]) {
@@ -92,7 +92,7 @@ function startLevel3(cp) {
   if (L3.room) { L3.room.visible = false; } 
   if (L3.rball) L3.rball.visible = false;
   if (L3.held1) { L3.held1.removeFromParent(); L3.held1 = null; }
-  Object.assign(L3, { endless: false, timers: [], pend: [], shotEv: 0, rball: null, got2: false, inRoom: false, saidRoom: false, pendLeft: false, doorOpen: false, doorT0: null, dripT: 2, on: true, stage: 0, shots: 0, makes: 0, picks: 0, holding: false, charge: 0, charging: false, pick: null, roll: null, doorUp: false, doorT: 0, ended: false, blink: 0, t: 0, lampDead: [false, false, true, false], flying: false, said: '' });
+  Object.assign(L3, { aimSd: 1, endless: false, timers: [], pend: [], shotEv: 0, rball: null, got2: false, inRoom: false, saidRoom: false, pendLeft: false, doorOpen: false, doorT0: null, dripT: 2, on: true, stage: 0, shots: 0, makes: 0, picks: 0, holding: false, charge: 0, charging: false, pick: null, roll: null, doorUp: false, doorT: 0, ended: false, blink: 0, t: 0, lampDead: [false, false, true, false], flying: false, said: '' });
   L3.v = new THREE.Vector3(); L3.ball = ZONE.placedBall; L3.ball.visible = true; L3.ball.position.set(-0.25, BALL_R, 0);
   ZONE.shoes.forEach((pr, i) => pr.forEach(s => { s.userData.p0 = s.userData.p0 || s.position.clone(); s.position.copy(s.userData.p0); s.visible = i === 0; }));   // only one pair is still there
   L3.left.position.set(0, 0, 0); L3.inf.children.forEach(c => c.visible = true); ZONE.door.visible = true;
@@ -124,10 +124,14 @@ function onShotLanded(n) {
   if (n === 3) playClaps('far');
   if (n === 6) playClaps('near');
 }
+// the three lit windows: 3F of the block straight behind the basket you first shot at — the row just above the backboard, so it is in view every time you aim
+function placeThree(sd) {
+  L3.three.forEach(m => { m.position.set(sd * (CT.hw - 0.07), CT.fh * 2 + 1.75, sd * m.userData.t); m.rotation.y = sd > 0 ? -Math.PI / 2 : Math.PI / 2; });
+}
 function applyStage3(n, silent) {
   L3.stage = n;
   if (n === 1) {          // a floodlight dies; every lit window goes dark except three in a row — yours
-    L3.lampDead[0] = true; ZONE.winMats.forEach(m => m.color.setHex(0x10181a)); L3.three.forEach(m => m.visible = true);
+    L3.lampDead[0] = true; ZONE.winMats.forEach(m => m.color.setHex(0x10181a)); placeThree(L3.aimSd || 1); L3.three.forEach(m => m.visible = true);
     if (!silent) lampClunk(0.35);
   } else if (n === 2) {   // they were here: their shoes are back next to yours, towels and water bottles beside them; curtains drawn
     L3.pendLeft = true;   // (shown the moment the centre circle is out of view)
@@ -320,6 +324,7 @@ function throwBall() {
   const cp = camLocal(_l3v);
   _l3f.set(-Math.sin(G.yaw) * Math.cos(G.pitch), Math.sin(G.pitch), -Math.cos(G.yaw) * Math.cos(G.pitch));
   L3.ball.position.copy(cp).addScaledVector(_l3f, 0.35); L3.ball.position.y -= 0.14;
+  if (L3.shots === 0) L3.aimSd = _l3f.x < 0 ? -1 : 1;   // which basket you went for first
   // a gentle aim assist: if you're roughly facing a hoop, the ball goes at it
   for (const H of HOOPS3) {
     const hx = H.c.x - cp.x, hz = H.c.z - cp.z, hd = Math.hypot(hx, hz), fl = Math.hypot(_l3f.x, _l3f.z) || 1;
