@@ -266,7 +266,7 @@ let LEVEL = 1;   // 1 = canteen, 2 = dormitory
 function loop(now) {
   raf = requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (LEVEL === 2) { if (G.running) update2(dt); renderL2(); return; }
+  if (LEVEL === 2) { if (G.running) update2(dt); else if (!G.started && L3.preview) bdPreview(dt, now); renderL2(); return; }
   if (G.running) update(dt);
   else if (!G.started) { // idle camera on title
     G.yaw = Math.sin(now / 9000) * 0.5 + 0.2; G.pitch = 0.02;

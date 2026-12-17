@@ -78,7 +78,7 @@ function buildL3Extras() {
 }
 
 /* ---------- start ---------- */
-function startLevel3(cp) {
+function startLevel3(cp, preview) {
   buildLevel2(); buildL3Extras();
   LEVEL = 2; G.ended = false; G.busy = false; G.seated = false; L2.ended = false; L2.t = L2.t || 0;
   scene2.add(camera); if (tray.parent === camera) camera.remove(tray);
@@ -108,7 +108,7 @@ function startLevel3(cp) {
     L3.shots = 9; L3.picks = 9; for (let s = 1; s <= 9; s++) applyStage3(s, true); L3.pend.forEach(p => p.fn()); L3.pend = []; L3.timers.forEach(t => t.fn()); L3.timers = [];
     L3.ball.position.set(0.8, BALL_R, 1.0); setObjective('去撿球');
   }
-  setTimeout(() => toast(MOBILE ? '看著球按「互動」撿起來　·　按住「投籃」蓄力，放開投出' : 'E 撿球　·　按住滑鼠左鍵（或空白鍵）蓄力，放開投籃', 5), 900);
+  if (!preview) setTimeout(() => toast(MOBILE ? '看著球按「互動」撿起來　·　按住「投籃」蓄力，放開投出' : 'E 撿球　·　按住滑鼠左鍵（或空白鍵）蓄力，放開投籃', 5), 900);
 }
 
 /* ---------- what changes each time you bend down ---------- */

@@ -721,3 +721,12 @@ function stepDebris(dt) {
 }
 
 window.__kepz.mk = { MK, enter: () => enterMarket(), im: () => interactMarket(), throw: (c) => throwMarketBall(c), get scene() { return sceneM; } };
+
+/* the birthday build's start window: the courtyard court behind it, the camera slowly looking across */
+function bdPreview(dt, now) {
+  const O = ZONE.courtG.position;
+  G.pos.set(O.x + 3.5, 0, O.z + 3.2); G.vx = G.vz = 0;   // at the free-throw end, the basket and the lamps in view
+  G.yaw = Math.atan2(-(12.55 - 3.5), -(-3.2)) + Math.sin(now / 9000) * 0.35; G.pitch = 0.16;
+  updateL3(dt);
+}
+if (BD) { try { startLevel3('l3', true); L3.preview = true; } catch (e) { console.error(e); } }

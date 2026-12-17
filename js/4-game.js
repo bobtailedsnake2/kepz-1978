@@ -181,7 +181,7 @@ levelSel.addEventListener('change', syncTitle); syncTitle();
 $('startBtn').addEventListener('click', () => {
   audioInit(); unlockSpeech(); ui.start.style.display = 'none'; ui.hud.style.display = 'block';
   document.body.classList.add('playing');
-  G.started = true; G.running = true;
+  G.started = true; G.running = true; if (typeof L3 !== 'undefined') L3.preview = false;
   if (!MOBILE) requestLock();
   const cp = levelSel.value;
   setTimeout(() => toast(MOBILE ? '左邊拖曳走路　·　右邊拖曳轉頭' : (cp.startsWith('l2') ? 'E 互動' : 'E 互動　·　按住滑鼠左鍵吃飯'), 4), 900);
