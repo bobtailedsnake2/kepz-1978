@@ -82,7 +82,7 @@ function buildMarket() {
     '-1': [['熱紅酒', 'Glühwein', 'wine'], ['烤香腸', 'Bratwurst', 'sausage'], ['薑餅', 'Lebkuchen', 'heart'], ['烤栗子', 'Heiße Maroni', 'maroni'], ['手工蠟燭', 'Kerzen', 'candle'], ['熱紅酒', 'Glühwein', 'wine'], ['椒鹽捲餅', 'Brezeln', 'brezel'], ['聖誕飾品', 'Christbaumschmuck', 'bauble'], ['薑餅', 'Lebkuchen', 'heart'], ['烤香腸', 'Bratwurst', 'sausage']],
     '1': [['聖誕飾品', 'Christbaumschmuck', 'bauble'], ['熱可可', 'Heiße Schokolade', 'cocoa'], ['木製玩具', 'Holzspielzeug', 'toys'], ['小水皮行整合', '', 'leather'], ['毛帽手套', 'Strickwaren', 'knit'], ['手工蠟燭', 'Kerzen', 'candle'], ['烤栗子', 'Heiße Maroni', 'maroni'], ['熱可可', 'Heiße Schokolade', 'cocoa'], ['木製玩具', 'Holzspielzeug', 'toys'], ['椒鹽捲餅', 'Brezeln', 'brezel']],
   };
-  const signMats = new Map();
+  const signMats = new Map(), breakList = []; MK.stalls = [];
   for (const side of [-1, 1]) {
     stallKinds[side].forEach(([name, de, kind], i) => {
       const z = -3 - i * 3.6, x = side * 4.3, ry = side < 0 ? Math.PI / 2 : -Math.PI / 2;
@@ -95,6 +95,9 @@ function buildMarket() {
       for (const p of parts.flames) flames.push(W(...p));
       warm.push(W(0, 2.0, 0.2));
       if (special) MK.stall = { x, z, ry, W, c, s };
+      MK.stalls.push({ x, z, c, s, side, boxes: parts.boxes });
+      const SM = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(1, 1, 1));
+      for (const br of parts.breaks) breakList.push({ br, SM, W });
     });
   }
   // the houses behind the stalls, and across both ends of the street
@@ -133,7 +136,23 @@ function buildMarket() {
   treeBulbs.forEach((_, i) => { const c = new THREE.Color([0xff4040, 0xffd060, 0x60a0ff, 0xffffff, 0x60ff90][i % 5]); cols.push(c.r, c.g, c.b); });
   tb.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
   MK.treeLights = new THREE.Points(tb, new THREE.PointsMaterial({ map: T.glow, size: 0.3, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); sceneM.add(MK.treeLights);
-  pts(flames, 0xffb040, 0.16);
+  // the breakable goods: one instanced mesh per kind of thing; a smashed one is just scaled to nothing
+  const groups = new Map(); MK.breaks = [];
+  for (const { br, SM, W } of breakList) {
+    const LM = new THREE.Matrix4().compose(new THREE.Vector3(br.x, br.y, br.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(br.rx, br.ry, br.rz, 'YXZ')), new THREE.Vector3(br.sx, br.sy, br.sz));
+    const WM = SM.clone().multiply(LM), key = br.geo.uuid + br.mat.uuid;
+    if (!groups.has(key)) groups.set(key, { geo: br.geo, mat: br.mat, items: [] });
+    let flameIdx = null, flameP = null; if (br.flame) { flameIdx = flames.length; flameP = W(...br.flame); flames.push(flameP.clone()); }
+    const bs = br.geo.boundingSphere, c = bs.center.clone().applyMatrix4(WM), r = Math.max(0.05, bs.radius * Math.max(br.sx, br.sy, br.sz));
+    groups.get(key).items.push({ WM, c, r, kind: br.kind, col: br.col != null ? br.col : br.mat.color.getHex(), flameIdx, flameP });
+  }
+  for (const g of groups.values()) {
+    const im = new THREE.InstancedMesh(g.geo, g.mat, g.items.length); im.frustumCulled = false;
+    g.items.forEach((it, i) => { im.setMatrixAt(i, it.WM); MK.breaks.push(Object.assign(it, { mesh: im, idx: i, alive: true })); });
+    im.instanceMatrix.needsUpdate = true; sceneM.add(im);
+  }
+  MK.flamePts = pts(flames, 0xffb040, 0.16);
+  buildDebris();
   const starGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0xffe090, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); starGlow.scale.set(2.2, 2.2, 1); starGlow.position.set(TR.x, 7.75, TR.z); sceneM.add(starGlow);
 
   // light: a cold night, warm lamps down the street, one brighter light in their stall
@@ -168,55 +187,61 @@ function stallParts(Mm, kind, signM, special) {
   for (const sx of [-1, 1]) A(box(0.02, 0.3, 0.02), Mm.dark, sx * 0.9, 2.62, 1.92);
   // little bulbs along both eaves
   for (let t = 0; t <= 1.0001; t += 1 / 9) for (const sx of [-1, 1]) bulbs.push([sx * (1.62 - t * 1.6), 2.3 + t * 0.95, 1.2]);
+  // goods: most of them are separate, breakable pieces (Bk) — the ball can smash them
+  const boxes = [[0, 1.15, -1.1, 1.5, 1.15, 0.05], [-1.5, 1.15, 0, 0.05, 1.15, 1.1], [1.5, 1.15, 0, 0.05, 1.15, 1.1], [0, 0.53, 0.855, 1.56, 0.53, 0.3], [0, 2.68, 0.25, 1.65, 0.3, 1.6], [0, 2.38, 1.45, 1.55, 0.05, 0.45]];
+  const BR = [];
+  const Bk = (key, gf, mat, x, y, z, ry = 0, rx = 0, rz = 0, sx = 1, sy = 1, sz = 1, kind = 'glass', col = null, flame = null) => BR.push({ geo: memoGeo(key, gf), mat, x, y, z, ry, rx, rz, sx, sy, sz, kind, col, flame });
   const onCounter = (fn, n, x0 = -1.2, x1 = 1.2) => { for (let i = 0; i < n; i++) fn(x0 + (x1 - x0) * (n > 1 ? i / (n - 1) : 0.5), i); };
-  const shelf = () => { A(box(2.7, 0.05, 0.35), Mm.board, 0, 1.45, -0.85); A(box(2.7, 0.05, 0.35), Mm.board, 0, 1.95, -0.85); };
+  const shelf = () => { A(box(2.7, 0.05, 0.35), Mm.board, 0, 1.45, -0.85); A(box(2.7, 0.05, 0.35), Mm.board, 0, 1.95, -0.85); boxes.push([0, 1.45, -0.85, 1.35, 0.025, 0.175], [0, 1.95, -0.85, 1.35, 0.025, 0.175]); };
+  const cols = [Mm.red, Mm.gold, Mm.green, Mm.blue, Mm.white, Mm.pink, Mm.purple];
   if (kind === 'wine' || kind === 'cocoa') {
     const liquid = kind === 'wine' ? Mm.wine : Mm.brown;
-    A(cyl(0.26, 0.23, 0.38, 10), Mm.pot, -0.75, 1.25, 0.6); A(cyl(0.24, 0.24, 0.02, 10), liquid, -0.75, 1.44, 0.6);
-    onCounter((x, i) => { A(cyl(0.045, 0.04, 0.1, 7), i % 2 ? Mm.white : Mm.red, x, 1.11, 0.98); A(cyl(0.04, 0.04, 0.01, 7), liquid, x, 1.165, 0.98); }, 7, -0.25, 1.25);
-    shelf(); onCounter((x, i) => A(cyl(0.035, 0.035, 0.28, 6), kind === 'wine' ? Mm.wine : Mm.cream, x, 1.61, -0.85), 9);
+    A(cyl(0.26, 0.23, 0.38, 10), Mm.pot, -0.75, 1.25, 0.6); A(cyl(0.24, 0.24, 0.02, 10), liquid, -0.75, 1.44, 0.6); boxes.push([-0.75, 1.25, 0.6, 0.26, 0.19, 0.26]);
+    onCounter((x, i) => Bk('mug', () => cyl(0.045, 0.04, 0.1, 7), i % 2 ? Mm.white : Mm.red, x, 1.11, 0.98), 7, -0.25, 1.25);
+    shelf(); onCounter((x) => Bk('bottle', () => cyl(0.035, 0.035, 0.28, 6), kind === 'wine' ? Mm.wine : Mm.cream, x, 1.61, -0.85), 9);
   } else if (kind === 'sausage') {
-    A(box(1.5, 0.14, 0.5), Mm.pot, -0.2, 1.12, 0.75); A(box(1.4, 0.02, 0.42), Mm.steel, -0.2, 1.2, 0.75);
-    for (let r = 0; r < 3; r++) onCounter((x) => A(cyl(0.028, 0.028, 0.2, 6), Mm.sausage, x, 1.23, 0.62 + r * 0.12, 0, 0, Math.PI / 2), 6, -0.85, 0.45);
-    onCounter((x) => A(box(0.16, 0.07, 0.08), Mm.bread, x, 1.09, 1.0), 5, 0.75, 1.3);
+    A(box(1.5, 0.14, 0.5), Mm.pot, -0.2, 1.12, 0.75); A(box(1.4, 0.02, 0.42), Mm.steel, -0.2, 1.2, 0.75); boxes.push([-0.2, 1.13, 0.75, 0.75, 0.08, 0.25]);
+    for (let r = 0; r < 3; r++) onCounter((x) => Bk('saus', () => cyl(0.028, 0.028, 0.2, 6), Mm.sausage, x, 1.23, 0.62 + r * 0.12, 0, 0, Math.PI / 2, 1, 1, 1, 'soft'), 6, -0.85, 0.45);
+    onCounter((x) => Bk('roll', () => box(0.16, 0.07, 0.08), Mm.bread, x, 1.09, 1.0, 0, 0, 0, 1, 1, 1, 'soft'), 5, 0.75, 1.3);
   } else if (kind === 'heart') {
     A(box(2.8, 0.04, 0.04), Mm.board, 0, 2.15, 1.05);
-    for (let i = 0; i < 9; i++) { const x = -1.2 + i * 0.3, y = 1.55 + (i % 2) * 0.16; A(cyl(0.004, 0.004, 2.15 - y - 0.12, 3), Mm.white, x, (2.15 + y + 0.12) / 2, 1.05); A(heartGeo(), Mm.heart, x, y, 1.06, 0, 0, 0, 0.26, 0.26, 1); }
-    onCounter((x, i) => A(heartGeo(), Mm.heart, x, 1.07, 0.85, 0, -Math.PI / 2, 0, 0.18, 0.18, 1), 6);
+    for (let i = 0; i < 9; i++) { const x = -1.2 + i * 0.3, y = 1.55 + (i % 2) * 0.16; A(cyl(0.004, 0.004, 2.15 - y - 0.12, 3), Mm.white, x, (2.15 + y + 0.12) / 2, 1.05); Bk('heart', heartGeo, Mm.heart, x, y, 1.06, 0, 0, 0, 0.26, 0.26, 1, 'soft', 0x8a4a22); }
+    onCounter((x) => Bk('heart', heartGeo, Mm.heart, x, 1.07, 0.85, 0, -Math.PI / 2, 0, 0.18, 0.18, 1, 'soft', 0x8a4a22), 6);
   } else if (kind === 'maroni') {
-    A(cyl(0.3, 0.3, 0.8, 10), Mm.pot, -0.4, 1.35, 0.6, 0, 0, Math.PI / 2); A(cyl(0.05, 0.05, 0.9, 6), Mm.pot, -0.4, 1.9, 0.4);
-    onCounter((x) => A(new THREE.ConeGeometry(0.06, 0.18, 7), Mm.cream, x, 1.15, 0.98, 0, Math.PI), 5, 0.3, 1.25);
+    A(cyl(0.3, 0.3, 0.8, 10), Mm.pot, -0.4, 1.35, 0.6, 0, 0, Math.PI / 2); A(cyl(0.05, 0.05, 0.9, 6), Mm.pot, -0.4, 1.9, 0.4); boxes.push([-0.4, 1.35, 0.6, 0.4, 0.3, 0.3]);
+    onCounter((x) => Bk('cone', () => new THREE.ConeGeometry(0.06, 0.18, 7), Mm.cream, x, 1.15, 0.98, 0, Math.PI, 0, 1, 1, 1, 'soft'), 5, 0.3, 1.25);
   } else if (kind === 'candle') {
     shelf();
-    for (const [y, z] of [[1.06, 0.88], [1.48, -0.85], [1.98, -0.85]]) onCounter((x, i) => { const h = 0.12 + (i * 37 % 5) * 0.04; A(cyl(0.04, 0.04, h, 7), [Mm.red, Mm.white, Mm.cream, Mm.green][i % 4], x, y + h / 2, z); flames.push([x, y + h + 0.04, z]); }, 8);
+    for (const [y, z] of [[1.06, 0.88], [1.48, -0.85], [1.98, -0.85]]) onCounter((x, i) => { const h = 0.12 + (i * 37 % 5) * 0.04; Bk('candle', () => cyl(0.04, 0.04, 1, 7), [Mm.red, Mm.white, Mm.cream, Mm.green][i % 4], x, y + h / 2, z, 0, 0, 0, 1, h, 1, 'soft', null, [x, y + h + 0.04, z]); }, 8);
   } else if (kind === 'bauble' || kind === 'toys' || kind === 'knit') {
     A(box(2.8, 0.04, 0.04), Mm.board, 0, 2.15, 1.05);
-    const cols = [Mm.red, Mm.gold, Mm.green, Mm.blue, Mm.white, Mm.pink, Mm.purple];
     for (let i = 0; i < 11; i++) {
       const x = -1.3 + i * 0.26, y = 1.5 + ((i * 3) % 4) * 0.1;
       A(cyl(0.004, 0.004, 2.15 - y, 3), Mm.white, x, (2.15 + y) / 2, 1.05);
-      if (kind === 'bauble') A(new THREE.SphereGeometry(0.07, 8, 6), cols[i % cols.length], x, y - 0.06, 1.05);
-      else if (kind === 'toys') A(box(0.12, 0.14, 0.04), [Mm.red, Mm.tan, Mm.green][i % 3], x, y - 0.08, 1.05, 0, 0, Math.PI / 4);
-      else A(new THREE.SphereGeometry(0.09, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), cols[i % cols.length], x, y - 0.1, 1.05, 0, Math.PI);
+      if (kind === 'bauble') Bk('bauble', () => new THREE.SphereGeometry(0.07, 8, 6), cols[i % cols.length], x, y - 0.06, 1.05);
+      else if (kind === 'toys') Bk('toy', () => box(0.12, 0.14, 0.04), [Mm.red, Mm.tan, Mm.green][i % 3], x, y - 0.08, 1.05, 0, 0, Math.PI / 4, 1, 1, 1, 'wood');
+      else Bk('hat', () => new THREE.SphereGeometry(0.09, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), cols[i % cols.length], x, y - 0.1, 1.05, 0, Math.PI, 0, 1, 1, 1, 'soft');
     }
     shelf();
-    if (kind === 'toys') onCounter((x, i) => { A(box(0.16, 0.14, 0.14), [Mm.tan, Mm.red, Mm.green][i % 3], x, 1.13, 0.85); A(new THREE.ConeGeometry(0.12, 0.12, 4), Mm.red, x, 1.26, 0.85, Math.PI / 4); }, 6);
-    else onCounter((x, i) => A(new THREE.SphereGeometry(0.06, 8, 6), cols[(i + 2) % cols.length], x, 1.1, 0.9), 9);
-    onCounter((x, i) => A(box(0.18, 0.18, 0.18), cols[i % cols.length], x, 1.57, -0.85), 7);
+    if (kind === 'toys') onCounter((x, i) => { Bk('toyh', () => box(0.16, 0.14, 0.14), [Mm.tan, Mm.red, Mm.green][i % 3], x, 1.13, 0.85, 0, 0, 0, 1, 1, 1, 'wood'); Bk('toyr', () => new THREE.ConeGeometry(0.12, 0.12, 4), Mm.red, x, 1.26, 0.85, Math.PI / 4, 0, 0, 1, 1, 1, 'wood'); }, 6);
+    else onCounter((x, i) => Bk('ball6', () => new THREE.SphereGeometry(0.06, 8, 6), cols[(i + 2) % cols.length], x, 1.1, 0.9), 9);
+    onCounter((x, i) => Bk('gift', () => box(0.18, 0.18, 0.18), cols[i % cols.length], x, 1.57, -0.85, 0, 0, 0, 1, 1, 1, 'soft'), 7);
   } else if (kind === 'brezel') {
     A(cyl(0.02, 0.02, 1.2, 5), Mm.board, -0.9, 1.6, 0.85);
-    for (let i = 0; i < 5; i++) A(new THREE.TorusGeometry(0.08, 0.025, 5, 10), Mm.bread, -0.9 + (i % 2 ? 0.07 : -0.07), 1.3 + i * 0.15, 0.85, Math.PI / 2 * (i % 2));
-    onCounter((x) => A(new THREE.TorusGeometry(0.08, 0.025, 5, 10), Mm.bread, x, 1.08, 0.88, 0, Math.PI / 2), 6, -0.4, 1.25);
+    for (let i = 0; i < 5; i++) Bk('brezel', () => new THREE.TorusGeometry(0.08, 0.025, 5, 10), Mm.bread, -0.9 + (i % 2 ? 0.07 : -0.07), 1.3 + i * 0.15, 0.85, Math.PI / 2 * (i % 2), 0, 0, 1, 1, 1, 'soft');
+    onCounter((x) => Bk('brezel', () => new THREE.TorusGeometry(0.08, 0.025, 5, 10), Mm.bread, x, 1.08, 0.88, 0, Math.PI / 2, 0, 1, 1, 1, 'soft'), 6, -0.4, 1.25);
   } else if (kind === 'leather') {   // 小水皮行: bags, wallets and belts — and a gap in the middle of the counter for the cards
     shelf();
-    onCounter((x, i) => { const w = 0.3 + (i % 2) * 0.08; A(box(w, 0.24, 0.1), [Mm.leather, Mm.tan, Mm.leather2][i % 3], x, 1.6, -0.85); A(new THREE.TorusGeometry(0.07, 0.012, 4, 10, Math.PI), Mm.leather2, x, 1.72, -0.85); }, 6);
-    onCounter((x, i) => A(box(0.14, 0.03, 0.1), [Mm.leather2, Mm.tan, Mm.leather][i % 3], x, 2.0, -0.85), 9);
-    for (const x0 of [-1.25, 1.25]) for (let i = 0; i < 3; i++) A(box(0.13, 0.025, 0.09), [Mm.tan, Mm.leather2, Mm.leather][i], x0 + (i - 1) * 0.15 * (x0 < 0 ? 1 : -1), 1.075, 0.82);
+    onCounter((x, i) => { const w = 0.3 + (i % 2) * 0.08; Bk('bag', () => box(1, 0.24, 0.1), [Mm.leather, Mm.tan, Mm.leather2][i % 3], x, 1.6, -0.85, 0, 0, 0, w, 1, 1, 'soft'); Bk('handle', () => new THREE.TorusGeometry(0.07, 0.012, 4, 10, Math.PI), Mm.leather2, x, 1.72, -0.85, 0, 0, 0, 1, 1, 1, 'soft'); }, 6);
+    onCounter((x, i) => Bk('wallet', () => box(0.14, 0.03, 0.1), [Mm.leather2, Mm.tan, Mm.leather][i % 3], x, 2.0, -0.85, 0, 0, 0, 1, 1, 1, 'soft'), 9);
+    for (const x0 of [-1.25, 1.25]) for (let i = 0; i < 3; i++) Bk('wallet2', () => box(0.13, 0.025, 0.09), [Mm.tan, Mm.leather2, Mm.leather][i], x0 + (i - 1) * 0.15 * (x0 < 0 ? 1 : -1), 1.075, 0.82, 0, 0, 0, 1, 1, 1, 'soft');
     A(box(2.8, 0.04, 0.04), Mm.board, 0, 2.15, 1.05);
-    for (let i = 0; i < 7; i++) { const x = -1.2 + i * 0.4; A(box(0.035, 0.5, 0.01), [Mm.leather, Mm.leather2, Mm.tan][i % 3], x, 1.88, 1.05); A(box(0.05, 0.04, 0.012), Mm.gold, x, 1.64, 1.05); }
+    for (let i = 0; i < 7; i++) { const x = -1.2 + i * 0.4; Bk('belt', () => box(0.035, 0.5, 0.01), [Mm.leather, Mm.leather2, Mm.tan][i % 3], x, 1.88, 1.05, 0, 0, 0, 1, 1, 1, 'soft'); A(box(0.05, 0.04, 0.012), Mm.gold, x, 1.64, 1.05); }
   }
-  return { list: L, bulbs, flames };
+  return { list: L, bulbs, flames, boxes, breaks: BR };
 }
+const _mkGeo = new Map();
+function memoGeo(k, f) { if (!_mkGeo.has(k)) { const g = f(); g.computeBoundingSphere(); _mkGeo.set(k, g); } return _mkGeo.get(k); }
 let _heartG = null;
 function heartGeo() {
   if (_heartG) return _heartG;
@@ -299,9 +324,12 @@ function makeFriend(d) {
   }
   // head: an egg-shaped ball with their photo wrapped round the front (UV centre = facing +z)
   const head = new THREE.Group(); head.position.y = 1.6; head.scale.setScalar(1.12); body.add(head);
-  const ftex = new THREE.TextureLoader().load((BD && BD.faces && BD.faces[d.key]) || '');
-  ftex.colorSpace = THREE.SRGBColorSpace; ftex.magFilter = THREE.NearestFilter; ftex.minFilter = THREE.LinearFilter;
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), lam({ map: ftex })); skull.scale.set(0.08, 0.118, 0.097); head.add(skull);
+  const tex = {};
+  for (const v of ['open', 'blink', 'squeeze']) {
+    const t = new THREE.TextureLoader().load((BD && BD.faces && BD.faces[d.key + (v === 'open' ? '' : '_' + v)]) || '');
+    t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.LinearFilter; tex[v] = t;
+  }
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), lam({ map: tex.open })); skull.scale.set(0.08, 0.118, 0.097); head.add(skull);
   for (const sx of [-1, 1]) { const ear = new THREE.Mesh(box(0.02, 0.05, 0.035), skin); ear.position.set(sx * 0.08, -0.005, -0.005); head.add(ear); }
   const capG = new THREE.SphereGeometry(1, 12, 8, Math.PI / 2 + 0.95, Math.PI * 2 - 1.9, 0, d.hairTheta);
   const cap = new THREE.Mesh(capG, hairM); cap.scale.set(0.08 * d.hairCap[0], 0.118 * d.hairCap[1], 0.097 * d.hairCap[2]); cap.position.y = 0.006; head.add(cap);
@@ -317,13 +345,13 @@ function makeFriend(d) {
   const tipG = new THREE.Group(); tipG.position.y = 0.13; tipG.rotation.z = -d.droop * 1.1; hat.add(tipG);
   const tip = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.15, 9), coat); tip.position.y = 0.07; tipG.add(tip);
   const bob = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 5), fur); bob.position.y = 0.15; tipG.add(bob);
-  return { g, body, torso, head, arms, phase: Math.random() * 6, wave: 0, give: 0, given: false, talk: 0 };
+  return { g, body, torso, head, arms, skull, tex, faceNow: 'open', phase: Math.random() * 6, wave: 0, give: 0, given: false, talk: 0, wx: 0, wz: 0, wvx: 0, wvz: 0, hx: 0, hz: 0, hvx: 0, hvz: 0, squeeze: 0, hitCD: 0, blinkT: 2 + Math.random() * 3, giveTilt: 0 };
 }
 
 /* ---------- entering ---------- */
 function enterMarket() {
   if (!MK.built) buildMarket();
-  L3.market = true; MK.t = 0; MK.sawStall = false; MK.waved = false;
+  L3.market = true; MK.t = 0; MK.sawStall = false; MK.waved = false; MK.balls = MK.balls || []; MK.grow = 1; MK.charge = 0; MK.charging = false; MK.block = true;
   sceneM.add(camera);
   G.pos.set(0, 0, 1.6); G.y = 0; ZONE.camY = EYE; G.yaw = 0; G.vx = G.vz = 0;
   L3.charging = false; L3.charge = 0; tui.eat.classList.remove('show');
@@ -331,10 +359,15 @@ function enterMarket() {
   if (S.ctx) { tone({ f: 1568, peak: 0.08, dec: 1.6 }); tone({ f: 2093, peak: 0.05, dec: 1.9, when: 0.12 }); }
   startMarketAudio();
   setObjective('……？');
+  setTimeout(() => { if (L3.market) toast(MOBILE ? '按住「丟球」蓄力，放開丟出去　·　球丟不完' : '按住滑鼠左鍵蓄力，放開把球丟出去　·　球丟不完', 5); }, 4000);
 }
 function resetMarket() {
   L3.market = false; MK.card = null; MK.read = {}; closeCard(true);
-  for (const C of MK.chars) { C.given = false; C.give = 0; C.wave = 0; C.card.visible = false; }
+  for (const C of MK.chars) { C.given = false; C.give = 0; C.wave = 0; C.card.visible = false; C.wx = C.wz = C.wvx = C.wvz = C.hx = C.hz = C.hvx = C.hvz = 0; C.squeeze = 0; }
+  for (const B of MK.balls || []) B.m.removeFromParent(); MK.balls = [];
+  for (const it of MK.breaks || []) if (!it.alive) { it.alive = true; it.mesh.setMatrixAt(it.idx, it.WM); it.mesh.instanceMatrix.needsUpdate = true; if (it.flameIdx != null) { const a = MK.flamePts.geometry.attributes.position; a.setXYZ(it.flameIdx, it.flameP.x, it.flameP.y, it.flameP.z); a.needsUpdate = true; } }
+  if (MK.debris) for (const D of MK.debris.list) { D.on = false; MK.debris.mesh.setMatrixAt(D.i, _dm.makeScale(0, 0, 0)); }
+  if (L2.heldBall) L2.heldBall.scale.setScalar(1);
   if (MK.wind) { setGain(MK.wind, 0, 0.1); }
   MK.musOn = false;
 }
@@ -372,10 +405,21 @@ function updateMarket(dt) {
   if (MK.card) lab = null;
   else if (MK.cur) lab = MK.cur.type === 'card' ? `讀${MK.cur.C.def.name}的卡片` : `和${MK.cur.C.def.name}說話`;
   if (lab) { ui.prompt.innerHTML = `<span class="key">${MOBILE ? '互動' : 'E'}</span>${lab}`; ui.prompt.style.opacity = 1; } else ui.prompt.style.opacity = 0;
-  if (MOBILE) { tui.act.classList.toggle('ready', !!lab || !!MK.card); tui.act.textContent = MK.card ? '收起' : '互動'; tui.eat.classList.remove('show'); }
-  // a click closes an open card too
-  if (MK.card && mouseDown && !MK.md0) closeCard();
+  if (MOBILE) { tui.act.classList.toggle('ready', !!lab || !!MK.card); tui.act.textContent = MK.card ? '收起' : '互動'; }
+  // a click closes an open card too (and doesn't count as a throw)
+  if (MK.card && mouseDown && !MK.md0) { closeCard(); MK.block = true; }
+  if (!mouseDown) MK.block = false;
   MK.md0 = mouseDown;
+  // throwing: hold to wind up, let go to throw; a new ball grows back at once
+  if (!MK.card && !L3.pick && !MK.block) {
+    if (mouseDown) { MK.charging = true; MK.charge = Math.min(1, (MK.charge || 0) + dt / 0.9); }
+    else if (MK.charging) { throwMarketBall(MK.charge); MK.charging = false; MK.charge = 0; }
+  } else { MK.charging = false; MK.charge = 0; }
+  if (powerEl) { powerEl.style.opacity = MK.charging ? 1 : 0; powerEl.firstChild.style.width = ((MK.charge || 0) * 100).toFixed(0) + '%'; }
+  if (MK.grow < 1) { MK.grow = Math.min(1, MK.grow + dt / 0.3); const e = 1 - Math.pow(1 - MK.grow, 3); L2.heldBall.scale.setScalar(0.05 + 0.95 * e); if (MK.grow >= 1 && S.ctx) tone({ f: 660, peak: 0.02, dec: 0.08 }); }
+  L2.heldBall.visible = !MK.card; placeHeldBall(MK.charging ? MK.charge * 0.05 : 0);
+  if (MOBILE) { tui.eat.classList.toggle('show', !MK.card); if (tui.eat.textContent !== '丟球') tui.eat.textContent = '丟球'; }
+  stepBalls(dt); stepDebris(dt);
 }
 function moveMarket(dt) {
   fwd.set(-Math.sin(G.yaw), 0, -Math.cos(G.yaw)); right.set(Math.cos(G.yaw), 0, -Math.sin(G.yaw));
@@ -399,11 +443,22 @@ function animFriends(dt) {
   for (const C of MK.chars) {
     const t = MK.t + C.phase;
     C.torso.scale.y = 1 + Math.sin(t * 1.6) * 0.012; C.body.position.y = Math.sin(t * 1.6) * 0.003;
-    C.body.rotation.z = Math.sin(t * 0.9) * 0.015;
+    // rocking after a hit: a damped spring about the feet, and a looser one for the head
+    C.hitCD -= dt;
+    C.wvx += (-38 * C.wx - 4.2 * C.wvx) * dt; C.wvz += (-38 * C.wz - 4.2 * C.wvz) * dt; C.wx += C.wvx * dt; C.wz += C.wvz * dt;
+    C.hvx += (-55 * C.hx - 5 * C.hvx) * dt; C.hvz += (-55 * C.hz - 5 * C.hvz) * dt; C.hx += C.hvx * dt; C.hz += C.hvz * dt;
+    const lim = (v, l) => Math.max(-l, Math.min(l, v));
+    if (Math.abs(C.wx) > 0.4) { C.wx = lim(C.wx, 0.4); C.wvx = 0; } if (Math.abs(C.wz) > 0.4) { C.wz = lim(C.wz, 0.4); C.wvz = 0; }
+    if (Math.abs(C.hx) > 0.55) { C.hx = lim(C.hx, 0.55); C.hvx = 0; } if (Math.abs(C.hz) > 0.55) { C.hz = lim(C.hz, 0.55); C.hvz = 0; }
+    C.body.rotation.z = Math.sin(t * 0.9) * 0.015 + C.wz;
+    // eyes: squeezed shut when hit, otherwise an ordinary blink now and then
+    if (C.squeeze > 0) { C.squeeze -= dt; setFace(C, 'squeeze'); }
+    else { C.blinkT -= dt; if (C.blinkT < 0) { setFace(C, 'blink'); if (C.blinkT < -0.13) { C.blinkT = 2.5 + Math.random() * 3.5; setFace(C, 'open'); } } else setFace(C, 'open'); }
     // the head follows you
     _mkv.copy(camera.position); C.g.worldToLocal(_mkv);
     const yaw = Math.max(-0.75, Math.min(0.75, Math.atan2(_mkv.x, _mkv.z))), pit = Math.max(-0.3, Math.min(0.35, -Math.atan2(_mkv.y - 1.6, Math.hypot(_mkv.x, _mkv.z))));
-    C.head.rotation.y += (yaw - C.head.rotation.y) * (1 - Math.exp(-dt * 4)); C.head.rotation.x += (pit - C.head.rotation.x) * (1 - Math.exp(-dt * 4));
+    C.hy = (C.hy || 0) + (yaw - (C.hy || 0)) * (1 - Math.exp(-dt * 4)); C.hp = (C.hp || 0) + (pit - (C.hp || 0)) * (1 - Math.exp(-dt * 4));
+    C.head.rotation.set(C.hp + C.hx, C.hy, C.hz);
     const [aL, aR] = C.arms;   // aL: sx = -1 (their right hand), aR: sx = +1
     // wave hello with the outer arm
     const wa = C.def.lx < 0 ? aL : aR;
@@ -415,9 +470,12 @@ function animFriends(dt) {
     const ga = C.def.lx < 0 ? aR : aL;
     if (C.give > 0) {
       C.give -= dt; const u = 1 - C.give / 1.4, k = Math.sin(Math.min(1, u) * Math.PI);
-      ga.sh.rotation.x = -1.05 * k; ga.el.rotation.x = -0.5 * k; C.body.rotation.x = 0.12 * k;
+      ga.sh.rotation.x = -1.05 * k; ga.el.rotation.x = -0.5 * k; C.giveTilt = 0.12 * k;
       if (u > 0.5 && !C.card.visible) { C.card.visible = true; if (S.ctx) noiseHit({ type: 'highpass', f: 2400, peak: 0.05, dec: 0.06 }); }
-    } else { ga.sh.rotation.x *= 0.9; ga.el.rotation.x *= 0.9; C.body.rotation.x *= 0.9; }
+    } else { ga.sh.rotation.x *= 0.9; ga.el.rotation.x *= 0.9; C.giveTilt *= 0.9; }
+    C.body.rotation.x = C.giveTilt + C.wx;
+    // knocked arms swing a little too
+    for (const a of C.arms) a.sh.rotation.x += (-C.wvx * 0.06 - a.sh.rotation.x * 0) * dt;
   }
 }
 
@@ -502,4 +560,164 @@ function musicBox(f, when, vol, pan) {
   const send = ctx.createGain(); send.gain.value = 0.35; g.connect(send).connect(dest);
 }
 
-window.__kepz.mk = { MK, enter: () => enterMarket(), im: () => interactMarket(), get scene() { return sceneM; } };
+/* ---------- throwing: the ball in your hands never runs out ---------- */
+const MK_MAXB = 28, _bq = new THREE.Vector3(), _bn = new THREE.Vector3();
+function throwMarketBall(c) {
+  if (!MK.ballGeo) MK.ballGeo = L3.ball2.geometry;
+  let B = null;
+  if (MK.balls.length >= MK_MAXB) { B = MK.balls.shift(); }
+  else { B = { m: new THREE.Mesh(MK.ballGeo, DM.ball), p: new THREE.Vector3(), v: new THREE.Vector3(), sndT: 0 }; sceneM.add(B.m); }
+  const dir = _bq.set(-Math.sin(G.yaw) * Math.cos(G.pitch), Math.sin(G.pitch), -Math.cos(G.yaw) * Math.cos(G.pitch));
+  B.p.copy(camera.position).addScaledVector(dir, 0.45); B.p.y -= 0.16;
+  dir.y += 0.12; dir.normalize();
+  B.v.copy(dir).multiplyScalar(5.5 + c * 10.5); B.sleep = false; B.sndT = 0; B.m.visible = true; B.m.position.copy(B.p);
+  MK.balls.push(B);
+  MK.grow = 0; L2.heldBall.scale.setScalar(0.05);   // a new one grows back in your hands
+  if (S.ctx) noiseHit({ type: 'bandpass', f: 700, peak: 0.05, dec: 0.08 });
+}
+function ballSound(p, speed, kind) {
+  if (speed < 0.9) return;
+  const sp = spatial(p.x, p.z); sp.vol = Math.min(1, sp.vol * (0.35 + Math.min(1, speed / 7)));
+  if (kind === 'body') { sp.bright = 0.3; sp.vol *= 0.8; }
+  playBounce(sp, kind === 'floor' ? 'floor' : 'board');
+}
+// sphere against axis-aligned boxes in a stall's own frame
+function collideStall(B, st, R) {
+  const dx = B.p.x - st.x, dz = B.p.z - st.z;
+  let lx = st.c * dx - st.s * dz, lz = st.s * dx + st.c * dz, ly = B.p.y;
+  let vx = st.c * B.v.x - st.s * B.v.z, vz = st.s * B.v.x + st.c * B.v.z, vy = B.v.y, hit = 0, moved = false;
+  for (const [cx, cy, cz, hx, hy, hz] of st.boxes) {
+    const qx = Math.max(cx - hx, Math.min(lx, cx + hx)), qy = Math.max(cy - hy, Math.min(ly, cy + hy)), qz = Math.max(cz - hz, Math.min(lz, cz + hz));
+    let nx = lx - qx, ny = ly - qy, nz = lz - qz, d2 = nx * nx + ny * ny + nz * nz;
+    if (d2 >= R * R) continue;
+    moved = true; let d = Math.sqrt(d2);
+    if (d < 1e-5) {   // centre inside the box: out along the shallowest side
+      const px = hx - Math.abs(lx - cx), py = hy - Math.abs(ly - cy), pz = hz - Math.abs(lz - cz);
+      nx = ny = nz = 0; if (px < py && px < pz) nx = Math.sign(lx - cx) || 1; else if (py < pz) ny = Math.sign(ly - cy) || 1; else nz = Math.sign(lz - cz) || 1;
+      d = 0; lx += nx * (Math.min(px, py, pz) + R); ly += ny * (Math.min(px, py, pz) + R); lz += nz * (Math.min(px, py, pz) + R);
+    } else { nx /= d; ny /= d; nz /= d; const pen = R - d; lx += nx * pen; ly += ny * pen; lz += nz * pen; }
+    const vn = vx * nx + vy * ny + vz * nz;
+    if (vn < 0) { hit = Math.max(hit, -vn); vx -= 1.55 * vn * nx; vy -= 1.55 * vn * ny; vz -= 1.55 * vn * nz; vx *= 0.85; vz *= 0.85; }
+  }
+  if (!moved) return 0;
+  B.p.x = st.x + st.c * lx + st.s * lz; B.p.z = st.z - st.s * lx + st.c * lz; B.p.y = ly;
+  B.v.x = st.c * vx + st.s * vz; B.v.z = -st.s * vx + st.c * vz; B.v.y = vy;
+  return hit;
+}
+function stepBalls(dt) {
+  const R = BALL_R, N = 4, h = dt / N;
+  for (const B of MK.balls) {
+    if (B.sleep) continue;
+    B.sndT -= dt;
+    for (let k = 0; k < N; k++) {
+      B.v.y -= G3 * h; B.p.addScaledVector(B.v, h);
+      let snd = 0, sk = 'board';
+      // ground
+      if (B.p.y < R) { B.p.y = R; if (B.v.y < -0.6) { snd = -B.v.y; sk = 'floor'; B.v.y *= -0.62; B.v.x *= 0.86; B.v.z *= 0.86; } else { B.v.y = 0; const f = Math.exp(-1.6 * h); B.v.x *= f; B.v.z *= f; } }
+      // the house fronts and both ends of the street
+      for (const sx of [-1, 1]) if (B.p.x * sx > 8.1 - R && B.p.y < 7.5) { B.p.x = sx * (8.1 - R); if (B.v.x * sx > 0) { snd = Math.max(snd, Math.abs(B.v.x)); B.v.x *= -0.55; } }
+      if (B.p.z > 5.7 - R) { B.p.z = 5.7 - R; if (B.v.z > 0) { snd = Math.max(snd, B.v.z); B.v.z *= -0.55; } }
+      if (B.p.z < -52.5 + R) { B.p.z = -52.5 + R; if (B.v.z < 0) { snd = Math.max(snd, -B.v.z); B.v.z *= -0.55; } }
+      // the tree: a cone
+      const ty = B.p.y; if (ty < 7.6) { const tr = Math.max(0.2, 2.3 * (1 - (ty - 0.3) / 7.4)) + R, tx = B.p.x - MK_TREE.x, tz = B.p.z - MK_TREE.z, td = Math.hypot(tx, tz); if (td < tr && td > 1e-4) { B.p.x = MK_TREE.x + tx / td * tr; B.p.z = MK_TREE.z + tz / td * tr; const vn = (B.v.x * tx + B.v.z * tz) / td; if (vn < 0) { B.v.x -= 1.3 * vn * tx / td; B.v.z -= 1.3 * vn * tz / td; B.v.multiplyScalar(0.6); snd = 0; if (S.ctx && B.sndT <= 0) { noiseHit({ type: 'lowpass', f: 1400, peak: 0.08, dec: 0.2 }); B.sndT = 0.2; } } } }
+      // goods first (so a ball skimming the counter edge still takes out what's standing on it), then the stalls themselves
+      const sp = B.v.length();
+      if (sp > 1.4 && Math.abs(B.p.x) > 2.6) for (const it of MK.breaks) {
+        if (!it.alive) continue;
+        const dx = B.p.x - it.c.x, dy = B.p.y - it.c.y, dz = B.p.z - it.c.z, rr = R + it.r + 0.04;
+        if (dx * dx + dy * dy + dz * dz < rr * rr) { smash(it, B.v); B.v.multiplyScalar(0.85); }
+      }
+      // the stalls on that side
+      if (Math.abs(B.p.x) > 2.6) {
+        const side = B.p.x < 0 ? -1 : 1, i0 = Math.round((-3 - B.p.z) / 3.6);
+        for (const st of MK.stalls) if (st.side === side && Math.abs(st.z - B.p.z) < 2.6) { const hv = collideStall(B, st, R); if (hv > snd) { snd = hv; sk = 'board'; } }
+      }
+      // the two of them
+      for (const C of MK.chars) { const hv = hitFriend(B, C, R); if (hv) { snd = 0; if (B.sndT <= 0) { ballSound(B.p, hv, 'body'); B.sndT = 0.08; } } }
+      if (snd > 0 && B.sndT <= 0) { ballSound(B.p, snd, sk); B.sndT = 0.06; }
+    }
+    B.m.position.copy(B.p);
+    B.m.rotation.x += B.v.z * dt / R; B.m.rotation.z -= B.v.x * dt / R;
+    if (B.p.y <= R + 1e-3 && B.v.lengthSq() < 0.0025) { B.v.set(0, 0, 0); B.sleep = true; }
+  }
+}
+
+/* ---------- the friends: hit them and they rock, and screw their eyes shut ---------- */
+const _fl = new THREE.Vector3();
+function hitFriend(B, C, R) {
+  if (C.hitCD > 0) return 0;
+  const S_ = C.def.height / 1.75, g = C.g.position;
+  // head first (a sphere), then the body (a vertical capsule above the counter)
+  C.head.getWorldPosition(_fl);
+  let nx = B.p.x - _fl.x, ny = B.p.y - _fl.y, nz = B.p.z - _fl.z, d = Math.hypot(nx, ny, nz), part = 'head', rr = R + 0.14;
+  if (d >= rr) {
+    const y = Math.max(0.95 * S_, Math.min(1.45 * S_, B.p.y)); nx = B.p.x - g.x; ny = B.p.y - y; nz = B.p.z - g.z; d = Math.hypot(nx, ny, nz); rr = R + 0.21 * S_; part = 'body';
+    if (d >= rr) return 0;
+  }
+  nx /= d || 1; ny /= d || 1; nz /= d || 1;
+  B.p.x += nx * (rr - d); B.p.y += ny * (rr - d); B.p.z += nz * (rr - d);
+  const vn = B.v.x * nx + B.v.y * ny + B.v.z * nz; if (vn >= 0) return 0;
+  const speed = B.v.length();
+  // push the person along the ball's path, in their own frame
+  const c = Math.cos(C.g.rotation.y), s = Math.sin(C.g.rotation.y), lx = c * B.v.x - s * B.v.z, lz = s * B.v.x + c * B.v.z;
+  const k = Math.min(1.4, speed / 7) * (part === 'head' ? 1.2 : 0.8);
+  C.wvx += lz * k * 0.13; C.wvz -= lx * k * 0.13;
+  if (part === 'head') { C.hvx += lz * k * 0.24; C.hvz -= lx * k * 0.24; }
+  B.v.x -= 1.45 * vn * nx; B.v.y -= 1.45 * vn * ny; B.v.z -= 1.45 * vn * nz; B.v.multiplyScalar(0.7);
+  C.squeeze = part === 'head' ? 0.9 : 0.6; C.hitCD = 0.15;
+  return -vn;
+}
+function setFace(C, which) { if (C.faceNow === which) return; C.faceNow = which; C.skull.material.map = C.tex[which] || C.tex.open; C.skull.material.needsUpdate = true; }
+
+/* ---------- smashing things ---------- */
+const _dm = new THREE.Matrix4(), _dq = new THREE.Quaternion(), _de = new THREE.Euler(), _dz = new THREE.Vector3(0, 0, 0), _dp = new THREE.Vector3(), _ds = new THREE.Vector3(), _dc = new THREE.Color();
+function smash(it, v) {
+  it.alive = false;
+  it.mesh.setMatrixAt(it.idx, _dm.makeScale(0, 0, 0)); it.mesh.instanceMatrix.needsUpdate = true;
+  if (it.flameIdx != null) { const a = MK.flamePts.geometry.attributes.position; a.setY(it.flameIdx, -50); a.needsUpdate = true; }
+  const n = it.kind === 'glass' ? 14 : 10, sz = Math.min(1.6, it.r / 0.08);
+  for (let i = 0; i < n; i++) {
+    const D = MK.debris.list[MK.debris.next]; MK.debris.next = (MK.debris.next + 1) % MK.debris.list.length;
+    D.p.copy(it.c).add(_dp.set((Math.random() - 0.5) * it.r, (Math.random() - 0.5) * it.r, (Math.random() - 0.5) * it.r));
+    D.v.set((Math.random() - 0.5) * 3, Math.random() * 2.6 + 0.6, (Math.random() - 0.5) * 3).addScaledVector(v, 0.25);
+    D.w.set((Math.random() - 0.5) * 20, (Math.random() - 0.5) * 20, (Math.random() - 0.5) * 20); D.r.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+    D.s = (0.5 + Math.random() * 0.8) * sz; D.life = 3 + Math.random() * 1.5; D.on = true;
+    MK.debris.mesh.setColorAt(D.i, _dc.setHex(it.col).offsetHSL(0, 0, (Math.random() - 0.5) * 0.12));
+  }
+  MK.debris.mesh.instanceColor.needsUpdate = true;
+  breakSound(it);
+}
+// placeholder smash sounds (no recordings yet): glass tinkles, or a dull, papery thud
+function breakSound(it) {
+  if (!S.ctx) return;
+  const sp = spatial(it.c.x, it.c.z), vol = Math.min(1, 0.25 + sp.vol * 1.4);
+  if (it.kind === 'glass') {
+    noiseHit({ type: 'highpass', f: 2600, peak: 0.22 * vol, dec: 0.16, pan: sp.pan });
+    for (let i = 0; i < 6; i++) tone({ f: 2600 + Math.random() * 3600, peak: 0.035 * vol, dec: 0.05 + Math.random() * 0.12, when: 0.01 + Math.random() * 0.18, pan: sp.pan });
+  } else if (it.kind === 'wood') { noiseHit({ type: 'bandpass', f: 900, q: 1.2, peak: 0.2 * vol, dec: 0.09, pan: sp.pan }); tone({ f: 220, peak: 0.06 * vol, dec: 0.08, pan: sp.pan }); }
+  else noiseHit({ type: 'lowpass', f: 1100, peak: 0.2 * vol, dec: 0.12, pan: sp.pan });
+}
+function buildDebris() {
+  const N = 360, mesh = new THREE.InstancedMesh(box(0.045, 0.03, 0.04), lam({ color: 0xffffff }), N);
+  mesh.frustumCulled = false; const list = [];
+  for (let i = 0; i < N; i++) { mesh.setMatrixAt(i, _dm.makeScale(0, 0, 0)); mesh.setColorAt(i, _dc.setHex(0xffffff)); list.push({ i, p: new THREE.Vector3(), v: new THREE.Vector3(), w: new THREE.Vector3(), r: new THREE.Vector3(), s: 1, life: 0, on: false }); }
+  sceneM.add(mesh); MK.debris = { mesh, list, next: 0 };
+}
+function stepDebris(dt) {
+  const D_ = MK.debris; let any = false;
+  for (const D of D_.list) {
+    if (!D.on) continue; any = true;
+    D.life -= dt; D.v.y -= 9.8 * dt; D.p.addScaledVector(D.v, dt); D.r.addScaledVector(D.w, dt);
+    // land on the ground, or on a counter top
+    let floor = 0.015;
+    if (Math.abs(D.p.x) > 3.05 && Math.abs(D.p.x) < 5.5) { const st = MK.stalls.find(t => t.side === Math.sign(D.p.x) && Math.abs(t.z - D.p.z) < 1.6); if (st) { const dx = D.p.x - st.x, dz = D.p.z - st.z, lz = st.s * dx + st.c * dz, lx = st.c * dx - st.s * dz; if (Math.abs(lx) < 1.55 && lz > 0.55 && lz < 1.15 && D.p.y > 0.9) floor = 1.075; } }
+    if (D.p.y < floor) { D.p.y = floor; D.v.y *= -0.3; D.v.x *= 0.6; D.v.z *= 0.6; D.w.multiplyScalar(0.5); }
+    const k = D.life < 0.6 ? Math.max(0, D.life / 0.6) : 1;
+    if (D.life <= 0) { D.on = false; D_.mesh.setMatrixAt(D.i, _dm.makeScale(0, 0, 0)); continue; }
+    _de.set(D.r.x, D.r.y, D.r.z); _dq.setFromEuler(_de); _ds.setScalar(D.s * k);
+    D_.mesh.setMatrixAt(D.i, _dm.compose(D.p, _dq, _ds));
+  }
+  if (any || D_.dirty) { D_.mesh.instanceMatrix.needsUpdate = true; D_.dirty = any; }
+}
+
+window.__kepz.mk = { MK, enter: () => enterMarket(), im: () => interactMarket(), throw: (c) => throwMarketBall(c), get scene() { return sceneM; } };
