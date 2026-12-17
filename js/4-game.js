@@ -170,6 +170,7 @@ function syncTitle() {
   $('lvTitle').textContent = three ? '第三關　運動時間　20:30' : two ? '第二關　宿舍　19:00' : '第一關　食堂　19:00';
   $('lvLede').innerHTML = three ? '中庭的球場，燈還亮著。<br>說好要一起打球的。妳先投幾球，等她們來。' : two ? '吃過飯了。晚間活動時間，七點到九點半。<br>妳想找美心和莉華去打籃球。她們住 202 和 203。' : '晚班七點半開工。現在是七點，先打卡，再去放飯。<br>食堂裡，只剩你一個人。';
 }
+if (window.KEPZ_BDAY) { levelSel.value = 'l3'; levelSel.parentElement.style.display = 'none'; }   // birthday build: only this one
 levelSel.addEventListener('change', syncTitle); syncTitle();
 $('startBtn').addEventListener('click', () => {
   audioInit(); unlockSpeech(); ui.start.style.display = 'none'; ui.hud.style.display = 'block';

@@ -92,6 +92,7 @@ function startLevel3(cp) {
   if (L3.room) { L3.room.visible = false; } 
   if (L3.rball) L3.rball.visible = false;
   if (L3.held1) { L3.held1.removeFromParent(); L3.held1 = null; }
+  if (MK.built) resetMarket(); L3.market = false; L3.bday = !!BD;
   Object.assign(L3, { aimSd: 1, endless: false, timers: [], pend: [], shotEv: 0, rball: null, got2: false, inRoom: false, saidRoom: false, pendLeft: false, doorOpen: false, doorT0: null, dripT: 2, on: true, stage: 0, shots: 0, makes: 0, picks: 0, holding: false, charge: 0, charging: false, pick: null, roll: null, doorUp: false, doorT: 0, ended: false, blink: 0, t: 0, lampDead: [false, false, true, false], flying: false, said: '' });
   L3.v = new THREE.Vector3(); L3.ball = ZONE.placedBall; L3.ball.visible = true; L3.ball.position.set(-0.25, BALL_R, 0);
   ZONE.shoes.forEach((pr, i) => pr.forEach(s => { s.userData.p0 = s.userData.p0 || s.position.clone(); s.position.copy(s.userData.p0); s.visible = i === 0; }));   // only one pair is still there
@@ -186,6 +187,7 @@ function ballInReach(mesh) {   // within 1.8 m of where you stand (on the ground
 }
 function updateL3(dt) {
   G.time += dt; L2.t += dt; L3.t += dt; preUpdate(dt);
+  if (L3.market) { if (L3.pick) pickAnim(dt); updateMarket(dt); return; }   // the birthday build's Christmas market
   if (L3.pick) pickAnim(dt); else if (!L3.ended) moveLow(dt, L3.inRoom);
   doorPhysics();
   scheduleMusic3();
@@ -268,6 +270,7 @@ function updateL3(dt) {
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) ui.toast.style.opacity = 0; }
 }
 function interactL3() {
+  if (L3.market) return interactMarket();
   if (G.busy || L3.ended || L3.pick || !L3.cur) return;
   if (L3.cur.userData.type === 'ball') startPick();
   else if (L3.cur.userData.type === 'ball2') startPick(2);
@@ -307,12 +310,13 @@ function pickAnim(dt) {
     } else {
     L3.ball.visible = false; L3.holding = true; L2.heldBall.visible = true; L3.v.set(0, 0, 0);
     sfx2.bounce({ vol: 0.12, pan: 0, bright: 0.4 });
-    if (L3.shots > 0) { L3.picks++; if (L3.picks < SHOTS3) applyStage3(L3.picks); }
+    if (L3.shots > 0) { L3.picks++; if (L3.bday && L3.picks === 2) enterMarket(); else if (L3.picks < SHOTS3) applyStage3(L3.picks); }
     }
   }
   if (P.t >= 1) {
     L3.pick = null;
-    if (P.which === 2) setObjective('……');
+    if (L3.market) { }
+    else if (P.which === 2) setObjective('……');
     else if (L3.picks >= SHOTS3 && !L3.roll) startRollIn();
     else setObjective(L3.picks >= SHOTS3 ? '……' : '投籃<small>等她們來</small>');
   }
@@ -678,6 +682,7 @@ function roomBallStep(dt) {
 function leaveRoom() { G.pos.sub(L3_Q); L3.inRoom = false; }
 const _clipL3 = new THREE.Plane();
 function renderL3(cam) {
+  if (L3.market) { renderer.render(sceneM, cam); return; }
   applyWorld('low');
   const show = L3.doorUp && L3.doorOpen && L3.room && L3.room.visible;
   if (L3.portalA) L3.portalA.visible = L3.portalB.visible = false;
