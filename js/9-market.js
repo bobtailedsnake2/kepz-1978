@@ -272,15 +272,20 @@ function stepSnow(dt) {
 }
 
 /* ---------- the two of them: early-2000s low-poly, faces from their photos ---------- */
+const FRIEND_DEFS = [
+  { key: 'bo', name: '小波', lx: -0.62, height: 1.78, hairCap: [1.1, 1.06, 1.1], hairTheta: 1.75, glasses: 0x3a3a3e, droop: 1, coat: 0xae1f1c },
+  { key: 'cpc', name: 'CPC', lx: 0.62, height: 1.72, hairCap: [1.05, 1.03, 1.06], hairTheta: 1.6, glasses: 0xcdb47c, droop: -1, coat: 0xb8231e, spikes: true },
+];
 function buildFriends() {
   const st = MK.stall;
-  const defs = [
+  const defs = FRIEND_DEFS;
+  void [
     { key: 'bo', name: '小波', lx: -0.62, height: 1.78, hairCap: [1.1, 1.06, 1.1], hairTheta: 1.75, glasses: 0x3a3a3e, droop: 1, coat: 0xae1f1c },
     { key: 'cpc', name: 'CPC', lx: 0.62, height: 1.72, hairCap: [1.05, 1.03, 1.06], hairTheta: 1.6, glasses: 0xcdb47c, droop: -1, coat: 0xb8231e, spikes: true },
   ];
   for (const d of defs) {
     const C = makeFriend(d); C.def = d;
-    C.g.position.copy(st.W(d.lx, 0, 0.28)); C.g.rotation.y = st.ry; sceneM.add(C.g);
+    C.g.position.copy(st.W(d.lx, 0, 0.28)); C.g.rotation.y = st.ry; sceneM.add(C.g); C.home = C.g.position.clone(); C.homeRy = st.ry; C.mode = 'home';
     // their card: on the counter in front of them, hidden until they put it down
     const card = new THREE.Mesh(box(0.17, 0.006, 0.23), [MK.M.white, MK.M.white, cardTex(d), MK.M.white, MK.M.white, MK.M.white]);
     card.position.copy(st.W(d.lx * 0.85, 1.066, 0.82)); card.rotation.y = st.ry + (d.lx < 0 ? 0.15 : -0.12); card.visible = false; sceneM.add(card);
@@ -359,13 +364,13 @@ function enterMarket(fromScare) {
   stopMusic3(); setGain(S.hum, 0, 0.04);
   if (S.ctx) { tone({ f: 1568, peak: 0.08, dec: 1.6 }); tone({ f: 2093, peak: 0.05, dec: 1.9, when: 0.12 }); }
   startMarketAudio();
-  if (fromScare) { L3.pick = null; G.pitch = -0.42; camera.rotation.set(G.pitch, 0, 0); camera.updateMatrixWorld(); placeMarketDog(); } else if (MK.dog) MK.dog.g.visible = false;
+  if (fromScare) { L3.pick = null; G.pitch = -0.05; camera.rotation.set(G.pitch, 0, 0); camera.updateMatrixWorld(); friendsGreet(); placeMarketDog(); } else if (MK.dog) MK.dog.g.visible = false;
   setObjective('……？');
   setTimeout(() => { if (L3.market) toast(MOBILE ? '按住「丟球」蓄力，放開丟出去　·　球丟不完' : '按住滑鼠左鍵蓄力，放開把球丟出去　·　球丟不完', 5); }, 4000);
 }
 function resetMarket() {
   L3.market = false; MK.card = null; MK.read = {}; closeCard(true);
-  for (const C of MK.chars) { C.given = false; C.give = 0; C.wave = 0; C.card.visible = false; C.wx = C.wz = C.wvx = C.wvz = C.hx = C.hz = C.hvx = C.hvz = 0; C.squeeze = 0; }
+  for (const C of MK.chars) { C.mode = 'home'; if (C.home) { C.g.position.copy(C.home); C.g.rotation.y = C.homeRy; } C.lean = 0; C.given = false; C.give = 0; C.wave = 0; C.card.visible = false; C.wx = C.wz = C.wvx = C.wvz = C.hx = C.hz = C.hvx = C.hvz = 0; C.squeeze = 0; }
   for (const B of MK.balls || []) B.m.removeFromParent(); MK.balls = [];
   for (const it of MK.breaks || []) if (!it.alive) { it.alive = true; it.mesh.setMatrixAt(it.idx, it.WM); it.mesh.instanceMatrix.needsUpdate = true; if (it.flameIdx != null) { const a = MK.flamePts.geometry.attributes.position; a.setXYZ(it.flameIdx, it.flameP.x, it.flameP.y, it.flameP.z); a.needsUpdate = true; } }
   if (MK.debris) for (const D of MK.debris.list) { D.on = false; MK.debris.mesh.setMatrixAt(D.i, _dm.makeScale(0, 0, 0)); }
@@ -388,13 +393,14 @@ function updateMarket(dt) {
   MK.treeLights.material.size = 0.28 + Math.sin(MK.t * 3) * 0.03;
   const st = MK.stall, sd = Math.hypot(G.pos.x - st.x, G.pos.z - st.z);
   if (!MK.sawStall && sd < 12) { MK.sawStall = true; setObjective('小水皮行整合'); }
-  if (!MK.waved && sd < 8) { MK.waved = true; for (const C of MK.chars) C.wave = 2.2; }
+  if (!MK.waved && sd < 8 && MK.chars.every(C => C.mode === 'home')) { MK.waved = true; for (const C of MK.chars) C.wave = 2.2; }
   animFriends(dt);
   scheduleWarmMusic(); animMarketDog(dt);
   // what you're looking at
   MK.cur = null; let best = 0.9, lab = null;
   camera.getWorldDirection(_mkf);
   for (const C of MK.chars) {
+    if (C.mode && C.mode !== 'home') continue;
     const tgt = [];
     if (!C.given || C.give > 0) tgt.push(['char', C, C.head.getWorldPosition(_mkv).clone(), 3.4]);
     else tgt.push(['char', C, C.head.getWorldPosition(_mkv).clone(), 3.4]);
@@ -443,6 +449,7 @@ function moveMarket(dt) {
 }
 function animFriends(dt) {
   for (const C of MK.chars) {
+    stepFriendMode(C, dt);
     const t = MK.t + C.phase;
     C.torso.scale.y = 1 + Math.sin(t * 1.6) * 0.012; C.body.position.y = Math.sin(t * 1.6) * 0.003;
     // rocking after a hit: a damped spring about the feet, and a looser one for the head
@@ -475,7 +482,7 @@ function animFriends(dt) {
       ga.sh.rotation.x = -1.05 * k; ga.el.rotation.x = -0.5 * k; C.giveTilt = 0.12 * k;
       if (u > 0.5 && !C.card.visible) { C.card.visible = true; if (S.ctx) noiseHit({ type: 'highpass', f: 2400, peak: 0.05, dec: 0.06 }); }
     } else { ga.sh.rotation.x *= 0.9; ga.el.rotation.x *= 0.9; C.giveTilt *= 0.9; }
-    C.body.rotation.x = C.giveTilt + C.wx;
+    C.body.rotation.x = C.giveTilt + C.wx + (C.lean || 0);
     // knocked arms swing a little too
     for (const a of C.arms) a.sh.rotation.x += (-C.wvx * 0.06 - a.sh.rotation.x * 0) * dt;
   }
@@ -763,6 +770,7 @@ function makeDog(M_) {
 
 const SC = { on: false };
 function startScare() {
+  if (!MK.built) buildMarket();   // (the friends' models use its materials)
   const sc = ZONE.courtG;
   if (!SC.g) {
     SC.g = new THREE.Group(); sc.add(SC.g);
@@ -778,7 +786,7 @@ function startScare() {
     SC.sw.add(new THREE.Mesh(box(0.09, 0.13, 0.014), lam({ color: 0xe6dcc6 })));
     SC.tog = new THREE.Mesh(box(0.022, 0.045, 0.024), lam({ color: 0x2a2620 })); SC.tog.position.z = 0.012; SC.tog.rotation.x = 0.45; SC.sw.add(SC.tog);
     SC.pilot = new THREE.Mesh(box(0.014, 0.014, 0.01), new THREE.MeshBasicMaterial({ color: 0xff2a1a })); SC.pilot.position.set(0, -0.045, 0.01); SC.sw.add(SC.pilot);
-    SC.dog = makeDog(); SC.g.add(SC.dog.g);
+    SC.pop = FRIEND_DEFS.map(d => { const F = makeFriend(d); F.def = d; F.g.visible = false; ZONE.courtG.parent.add(F.g); return F; });
   }
   // six metres ahead of where you were looking, kept inside the court, facing you
   const me = meLocal(); let fx = -Math.sin(G.yaw), fz = -Math.cos(G.yaw);
@@ -787,7 +795,7 @@ function startScare() {
   if (Math.hypot(ax - me.x, az - me.z) < 3.5) { const dx = -me.x, dz = -me.z, d = Math.hypot(dx, dz) || 1; ax = me.x + dx / d * 6; az = me.z + dz / d * 6; }
   SC.g.position.set(ax, 0, az); SC.g.rotation.y = Math.atan2(me.x - ax, me.z - az); SC.g.visible = true; SC.g.updateMatrixWorld(true);
   SC.leaf.rotation.y = 0; SC.tog.rotation.x = 0.45; SC.pilot.visible = true;
-  SC.dog.g.visible = false; SC.on = true; SC.stage = 'wait'; SC.t = 0; SC.snarl2 = false;
+  SC.on = true; SC.stage = 'wait'; SC.t = 0; SC.snarl2 = false;
   L3.scare = true;
   setTimeout(() => { if (SC.on && SC.stage === 'wait') sayLine('……前面好像有個奇怪的東西。', 4); }, 700);
   setObjective('走過去看看');
@@ -834,71 +842,116 @@ function updateScare(dt) {
   let lx = c * dx - s * dz, lz = s * dx + c * dz;
   if (Math.abs(lx) < 1.7 && Math.abs(lz) < 0.1 + RADIUS) { lz = lz < 0 ? -(0.1 + RADIUS) : 0.1 + RADIUS; const wx = c * lx + s * lz, wz = -s * lx + c * lz; G.pos.x += (wx - dx); G.pos.z += (wz - dz); }
   if (SC.stage === 'wait') return;
-  // from the click on, you are frozen and your eyes are dragged to the door / the dog
-  const D = SC.dog;
+  // from the click on you're frozen, eyes on the door
   if (SC.stage === 'click' && SC.t > 0.6) { SC.stage = 'open'; SC.t = 0; scareSounds('bang'); L3.blink = 0.08; }
   if (SC.stage === 'open') {
-    SC.leaf.rotation.y = Math.min(1.95, SC.t / 0.12 * 1.95) * -1;   // flung open towards you
-    if (SC.t > 0.35) {
-      SC.stage = 'rush'; SC.t = 0; D.g.visible = true; D.g.position.set(0, 0, -0.25); D.g.rotation.set(0, 0, 0); SC.step = 0; SC.clawT = 0; scareSounds('snarl');
-      // it doesn't come straight at you: out of the door, a wide jittering loop round you, then in
-      const P = SC.g.worldToLocal(camera.position.clone()), sd = Math.random() < 0.5 ? -1 : 1;
-      SC.way = [[0, 0.7], [sd * 2.4, P.z * 0.4 + 0.6], [sd * 3.3, P.z + 1.2], [sd * 1.8, P.z + 3.2], [-sd * 0.6, P.z + 3.4]].map(([x, z]) => new THREE.Vector3(x, 0, z)); SC.wi = 0;
-    }
+    SC.leaf.rotation.y = -Math.min(1.95, SC.t / 0.12 * 1.95);   // flung open
+    if (SC.t > 0.06) { SC.stage = 'pop'; SC.t = 0; scareSounds('sting'); for (const F of SC.pop) F.g.visible = true; }
   }
-  if (SC.stage === 'rush') {
-    // towards you, but in jerks: it only moves every few frames, twitching, low to the ground, legs going every which way
-    const me3 = SC.g.worldToLocal(camera.position.clone()); let target = me3;
-    if (SC.wi < SC.way.length) { target = SC.way[SC.wi]; if (Math.hypot(target.x - D.g.position.x, target.z - D.g.position.z) < 0.5) SC.wi++; }
-    SC.step -= dt; SC.clawT -= dt;
-    if (SC.clawT <= 0) { scareSounds('claw'); SC.clawT = 0.05 + Math.random() * 0.03; }
-    if (SC.step <= 0) {
-      SC.step = 0.06 + Math.random() * 0.05;
-      const p = D.g.position, tx = target.x - p.x, tz = target.z - p.z, d = Math.hypot(tx, tz);
-      const hop = Math.min(d, (SC.wi >= SC.way.length ? 0.6 : 0.42) + Math.random() * 0.3), side = (Math.random() - 0.5) * 0.5;
-      p.x += tx / d * hop + (-tz / d) * side; p.z += tz / d * hop + (tx / d) * side;
-      D.g.rotation.y = Math.atan2(tx, tz) + (Math.random() - 0.5) * 0.9;
-      D.body.rotation.z = (Math.random() - 0.5) * 0.9; D.body.rotation.x = 0.25 + Math.random() * 0.2; D.body.position.y = 0.14 + Math.random() * 0.06;
-      D.head.rotation.set((Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 1.4, (Math.random() < 0.4 ? 1.6 : 0) * (Math.random() < 0.5 ? -1 : 1));
-      D.jaw.rotation.x = Math.random() * 0.7;
-      D.legs.forEach(L => { L.rotation.x = (Math.random() - 0.5) * 2.4; L.rotation.z = (Math.random() - 0.5) * 1.2; });
-      if (SC.wi >= SC.way.length && Math.hypot(me3.x - p.x, me3.z - p.z) < 1.5) { SC.stage = 'leap'; SC.t = 0; SC.from = D.g.position.clone(); scareSounds('sting'); }
-      if (SC.wi < SC.way.length && SC.wi >= 3 && !SC.snarl2) { SC.snarl2 = true; scareSounds('snarl'); }
-    }
+  if (SC.stage === 'pop') {
+    // 小波 and CPC, right in your face, leaning in
+    const fw = _sf.set(-Math.sin(G.yaw) * Math.cos(G.pitch), Math.sin(G.pitch), -Math.cos(G.yaw) * Math.cos(G.pitch)), rt = new THREE.Vector3(Math.cos(G.yaw), 0, -Math.sin(G.yaw));
+    const k = Math.min(1, SC.t / 0.07);
+    SC.pop.forEach((F, i) => {
+      const S_ = F.def.height / 1.75, side = i ? 1 : -1;
+      F.g.position.copy(camera.position).addScaledVector(fw, 0.62 - 0.12 * k).addScaledVector(rt, side * 0.17); F.g.position.y -= 1.63 * S_ * 1.0;
+      F.g.position.x += (Math.random() - 0.5) * 0.01; F.g.position.y += (Math.random() - 0.5) * 0.01;
+      F.g.rotation.set(0, Math.atan2(-fw.x, -fw.z) - side * 0.18, 0); F.g.scale.setScalar(0.4 + 0.6 * k);
+      F.body.rotation.x = 0.08; F.head.rotation.set(-0.1, -side * 0.15, side * 0.12);
+      setFace(F, 'open');
+    });
+    if (SC.t > 0.5) { SC.stage = 'done'; SC.on = false; SC.g.visible = false; for (const F of SC.pop) F.g.visible = false; L3.scare = false; enterMarket(true); return; }
+    return;
   }
-  if (SC.stage === 'leap') {
-    // straight at your face, mouth wide
-    const u = Math.min(1, SC.t / 0.2), cam = SC.g.worldToLocal(camera.position.clone()), fw = SC.g.worldToLocal(camera.position.clone().add(_sf.set(-Math.sin(G.yaw), 0, -Math.cos(G.yaw)))).sub(cam).normalize();
-    const yawD = Math.atan2(-fw.x, -fw.z), end = cam.clone().addScaledVector(fw, 0.5); end.y -= 0.44;   // its head ends up a hand's width from your eyes
-    const e = 1 - Math.pow(1 - u, 1.6); D.g.position.lerpVectors(SC.from, end, e); D.g.scale.setScalar(1 + 0.35 * e);
-    D.g.rotation.set(0, yawD, 0); D.body.rotation.set(-0.35 * u, 0, 0); D.body.position.y = 0.24; D.head.rotation.set(-0.2 * u, 0, 0.15); D.jaw.rotation.x = 0.95;
-    D.legs.forEach((L, i) => { L.rotation.x = i < 2 ? -0.7 : 0.9; L.rotation.z = i < 2 ? (i ? -1.2 : 1.2) : 0; });   // front paws flung wide, so it's the face you see
-    if (u >= 0.92) { SC.stage = 'done'; SC.on = false; D.g.scale.setScalar(1); SC.g.visible = false; L3.scare = false; enterMarket(true); return; }
-  }
-  // look at it
-  const look = D.g.visible ? D.head.getWorldPosition(_sv) : SC.g.getWorldPosition(_sv).add(_sf.set(0, 1.1, 0));   // its face
+  const look = SC.g.getWorldPosition(_sv).add(_sf.set(0, 1.2, 0));
   const v = look.sub(camera.position), ty = Math.atan2(-v.x, -v.z), tp = Math.atan2(v.y, Math.hypot(v.x, v.z));
   let dy = ty - G.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-  const k = 1 - Math.exp(-dt * (SC.stage === 'leap' ? 18 : 7)); G.yaw += dy * k; G.pitch += (tp - G.pitch) * k;
+  const kk = 1 - Math.exp(-dt * 7); G.yaw += dy * kk; G.pitch += (tp - G.pitch) * kk;
 }
 
-/* the dog again, in the market: sitting in front of you, tail going, very pleased with itself */
+/* ---------- in the market, after the prank: the two of them, laughing, then running back to their stall ---------- */
+function friendsGreet() {
+  MK.chars.forEach((C, i) => {
+    const side = i ? 1 : -1;
+    C.mode = 'greet'; C.modeT = 0; C.g.position.set(side * 0.38, 0, 0.75); C.g.rotation.y = 0; C.body.position.y = 0; C.lean = 0;
+  });
+  setTimeout(() => { if (L3.market) sayLine('小波、CPC：哈哈，嚇到你了吧！', 3); }, 450);
+}
+const _rv = new THREE.Vector3();
+function stepFriendMode(C, dt) {
+  if (!C.mode || C.mode === 'home') return;
+  C.modeT += dt;
+  const st = MK.stall, home = C.home;
+  if (C.mode === 'greet') {   // a little bouncing with laughter
+    C.body.position.y = Math.abs(Math.sin(C.modeT * 11)) * 0.03;
+    if (C.modeT > 2.4 + (C.def.lx > 0 ? 0.15 : 0)) { C.mode = 'run'; C.modeT = 0; C.front = new THREE.Vector3(Math.sign(st.x) * 2.35, 0, home.z); }
+    return;
+  }
+  if (C.mode === 'run') {   // back along the street to the front of their stall
+    _rv.copy(C.front).sub(C.g.position); _rv.y = 0; const d = _rv.length(), sp = 3.4;
+    if (d < 0.08) { C.mode = 'hop'; C.modeT = 0; C.hop0 = C.g.position.clone(); return; }
+    C.g.position.addScaledVector(_rv, Math.min(1, sp * dt / d));
+    const yaw = Math.atan2(_rv.x, _rv.z); let dy = yaw - C.g.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); C.g.rotation.y += dy * Math.min(1, dt * 12);
+    C.body.position.y = Math.abs(Math.sin(C.modeT * 13)) * 0.06; C.lean = 0.2;
+    C.arms.forEach((a, j) => { a.sh.rotation.x = Math.sin(C.modeT * 13 + j * Math.PI) * 0.8; });
+    return;
+  }
+  if (C.mode === 'hop') {   // over the counter and back to their place
+    const u = Math.min(1, C.modeT / 0.6);
+    C.g.position.lerpVectors(C.hop0, home, u); C.g.position.y = Math.sin(u * Math.PI) * 1.05;
+    let dy = C.homeRy - C.g.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); C.g.rotation.y += dy * Math.min(1, dt * 10);
+    C.lean = 0.1 * (1 - u); C.arms.forEach((a) => { a.sh.rotation.x = -1.2 * Math.sin(u * Math.PI); });
+    if (u >= 1) { C.mode = 'home'; C.g.position.copy(home); C.g.rotation.y = C.homeRy; C.lean = 0; C.body.position.y = 0; C.arms.forEach((a) => { a.sh.rotation.x = 0; }); }
+  }
+}
+
+/* ---------- 妞妞: the dog, in the market — follows you everywhere and barks at you ---------- */
 function placeMarketDog() {
   if (!MK.dog) { MK.dog = makeDog(); sceneM.add(MK.dog.g); }
-  const D = MK.dog; D.g.visible = true; D.g.position.set(0.1, 0, -0.5); D.g.rotation.set(0, 0, 0);
-  D.body.rotation.set(-0.55, 0, 0); D.body.position.y = 0.26; D.jaw.rotation.x = 0.15; D.head.rotation.set(0.4, 0, 0.2);
-  D.legs.forEach((L, i) => { L.rotation.x = i < 2 ? 0.55 : -1.0; L.rotation.z = 0; });
-  MK.dogSaid = false; MK.dogT = 0;
+  const D = MK.dog; D.g.visible = true; D.g.position.set(-1.6, 0, -1.2); D.g.rotation.set(0, 0, 0);
+  MK.dogT = 0; MK.barkT = 3.2; MK.dogSit = 0; MK.dogSaid = false; MK.dogSide = 1;
+}
+function bark(D) {
+  D.barkA = 0.25;
+  if (!S.ctx) return;
+  const sp = spatial(D.g.position.x, D.g.position.z), v = Math.min(1, 0.35 + sp.vol);
+  for (const w of [0, 0.17]) {   // "wuf-wuf" (placeholder, no recording yet)
+    noiseHit({ type: 'bandpass', f: 850, q: 1.6, peak: 0.24 * v, dec: 0.07, when: w, pan: sp.pan });
+    tone({ f: 560, f2: 270, type: 'square', peak: 0.05 * v, dec: 0.09, when: w, pan: sp.pan });
+  }
+  if (!MK.dogSaid && !(ui.sub.style.opacity > 0)) { MK.dogSaid = true; sayLine('妞妞：汪！汪汪！', 2); }
 }
 function animMarketDog(dt) {
   const D = MK.dog; if (!D || !D.g.visible) return;
   MK.dogT += dt;
+  // where it wants to be: a little ahead of you, off to one side, so it's always there when you look
+  const fx = -Math.sin(G.yaw), fz = -Math.cos(G.yaw);
+  if (Math.random() < dt * 0.15) MK.dogSide *= -1;
+  let tx = G.pos.x + fx * 2.3 + fz * -0.7 * MK.dogSide, tz = G.pos.z + fz * 2.3 + fx * 0.7 * MK.dogSide;
+  tx = Math.max(-2.7, Math.min(2.7, tx)); tz = Math.max(MK_ZMIN, Math.min(MK_ZMAX, tz));
+  const p = D.g.position, dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
+  const moving = d > (MK.dogMove ? 0.15 : 0.6); MK.dogMove = moving;
+  if (moving) {
+    const sp = Math.min(4.2, 1.2 + d * 2.2); p.x += dx / d * Math.min(d, sp * dt); p.z += dz / d * Math.min(d, sp * dt);
+    const yaw = Math.atan2(dx, dz); let dy = yaw - D.g.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); D.g.rotation.y += dy * Math.min(1, dt * 10);
+    const ph = MK.dogT * 16; D.legs.forEach((L, i) => { L.rotation.x = Math.sin(ph + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.7; L.rotation.z = 0; });
+    D.body.rotation.x = 0; D.body.position.y = 0.24 + Math.abs(Math.sin(ph)) * 0.03; D.head.rotation.set(-0.1, 0, 0);
+    MK.dogSit = Math.max(0, MK.dogSit - dt * 4);
+  } else {
+    // sit, face you, tail going
+    MK.dogSit = Math.min(1, MK.dogSit + dt * 4); const k = MK.dogSit;
+    const ty = Math.atan2(camera.position.x - p.x, camera.position.z - p.z); let dy = ty - D.g.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); D.g.rotation.y += dy * Math.min(1, dt * 6);
+    D.body.rotation.x = -0.55 * k; D.body.position.y = 0.24 + 0.02 * k;
+    D.legs.forEach((L, i) => { L.rotation.x = (i < 2 ? 0.55 : -1.0) * k; L.rotation.z = 0; });
+    D.head.rotation.set(0.4 * k + (D.barkA > 0 ? -0.35 : 0), 0, 0.22 + Math.sin(MK.dogT * 1.3) * 0.1);
+  }
+  // tree
+  const ex = p.x - MK_TREE.x, ez = p.z - MK_TREE.z, ed = Math.hypot(ex, ez); if (ed < 2.6) { p.x = MK_TREE.x + ex / ed * 2.6; p.z = MK_TREE.z + ez / ed * 2.6; }
   D.tail.rotation.z = Math.sin(MK.dogT * 18) * 0.7;
-  // face you, head tilted, jaw panting
-  const p = D.g.position, ty = Math.atan2(camera.position.x - p.x, camera.position.z - p.z);
-  D.g.rotation.y += (ty - D.g.rotation.y) * (1 - Math.exp(-dt * 3));
-  D.head.rotation.z = 0.25 + Math.sin(MK.dogT * 1.3) * 0.12; D.jaw.rotation.x = 0.12 + Math.abs(Math.sin(MK.dogT * 9)) * 0.15;
-  if (!MK.dogSaid && MK.dogT > 1.4) { MK.dogSaid = true; sayLine('狗狗：嗯，生日快樂！嚇到你了，哈哈！', 5.5); }
+  D.barkA = Math.max(0, (D.barkA || 0) - dt);
+  D.jaw.rotation.x = D.barkA > 0 ? 0.6 * Math.abs(Math.sin(D.barkA * 25)) : 0.1 + Math.abs(Math.sin(MK.dogT * 9)) * 0.12;
+  // barking at you, now and then (more when it has just caught up)
+  MK.barkT -= dt; if (MK.barkT <= 0 && !MK.card) { bark(D); MK.barkT = (moving ? 2.8 : 1.8) + Math.random() * 2.2; }
 }
 
 /* ---------- warm music for the market: a music box, soft chords, a little sleigh bell ---------- */
